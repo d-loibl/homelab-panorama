@@ -18,7 +18,7 @@ from app.i18n import t
 
 def public_error(exc: BaseException) -> str:
     """Feste Fehlerkategorie - uebernimmt nie Text aus der Exception."""
-    lang = get_settings().orbit_language
+    lang = get_settings().panorama_language
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
         if code not in (401, 403):

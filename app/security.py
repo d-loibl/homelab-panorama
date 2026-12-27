@@ -1,34 +1,34 @@
 """Host- und Origin-Pruefung gegen DNS-Rebinding und Cross-Site-WebSocket-Hijacking.
 
-Orbit hat keine Anmeldung. Ohne diese Pruefung koennte jede Webseite, die
+Panorama hat keine Anmeldung. Ohne diese Pruefung koennte jede Webseite, die
 jemand im LAN oeffnet, den Scene State mitlesen (Container, Geraetenamen,
 IPs, MACs):
 
 * **Cross-Site WebSocket Hijacking** - Browser wenden auf WebSockets keine
-  Same-Origin-Policy an. Eine fremde Seite darf `ws://<orbit>/ws` oeffnen und
+  Same-Origin-Policy an. Eine fremde Seite darf `ws://<panorama>/ws` oeffnen und
   bekommt jede Nachricht. Abhilfe: der `Origin`-Header einer WebSocket-Anfrage
   muss zum `Host` passen (oder explizit erlaubt sein).
 * **DNS-Rebinding** - eine fremde Domain (`evil.example`) loest erst auf den
-  Angreifer und dann auf die LAN-IP von Orbit auf. Fuer den Browser ist das
+  Angreifer und dann auf die LAN-IP von Panorama auf. Fuer den Browser ist das
   dann *dieselbe* Origin, also helfen weder CORS noch die Origin-Pruefung.
   Der Browser schickt aber `Host: evil.example` mit - deshalb muss der
   Host-Header auf einer Allowlist stehen.
 
-Standard-Allowlist (ohne `ORBIT_ALLOWED_HOSTS`), bewusst so gewaehlt, dass
-Orbit ohne Konfiguration per IP, lokalem Hostnamen und vom Container-Healthcheck
+Standard-Allowlist (ohne `PANORAMA_ALLOWED_HOSTS`), bewusst so gewaehlt, dass
+Panorama ohne Konfiguration per IP, lokalem Hostnamen und vom Container-Healthcheck
 erreichbar bleibt:
 
 * IP-Literale (IPv4/IPv6). Rebinding braucht einen *Hostnamen*, den der
   Angreifer kontrolliert - eine IP im Host-Header kann er nicht umbiegen.
 * `localhost` und `*.localhost`.
-* Einteilige Namen ohne Punkt (`tower`, `homelab-orbit`) sowie `*.local`
+* Einteilige Namen ohne Punkt (`tower`, `homelab-panorama`) sowie `*.local`
   (mDNS), `*.lan`, `*.home.arpa` und `*.internal`. Diese Namen sind im
   oeffentlichen DNS nicht registrierbar, ein Angreifer kann sie also nicht
   auf seine eigene IP zeigen lassen.
 
 Alles andere - insbesondere eigene Domains hinter einem Reverse Proxy und
 `router.box`-Namen (`.box` ist eine echte, oeffentliche TLD) - muss explizit in
-`ORBIT_ALLOWED_HOSTS` stehen. `X-Forwarded-Host` wird absichtlich ignoriert:
+`PANORAMA_ALLOWED_HOSTS` stehen. `X-Forwarded-Host` wird absichtlich ignoriert:
 ohne vorgeschalteten Proxy kann jeder Client ihn frei setzen. Gaengige Proxys
 (Nginx Proxy Manager, Traefik, Caddy) reichen den urspruenglichen `Host` ohnehin
 durch.
@@ -120,7 +120,7 @@ class HostGuard:
 
         Kein Origin-Header -> kein Browser (curl, websocat, Skripte) -> erlaubt.
         Sonst muss die Origin same-origin zum Host sein oder ihr Hostname
-        explizit in `ORBIT_ALLOWED_HOSTS` stehen. Die Standard-Allowlist gilt
+        explizit in `PANORAMA_ALLOWED_HOSTS` stehen. Die Standard-Allowlist gilt
         hier bewusst *nicht*: eine Seite von `http://203.0.113.7` ist eine
         IP-Origin, aber trotzdem fremd.
         """
@@ -173,7 +173,7 @@ class HostGuardMiddleware:
             await self.app(scope, receive, send)
             return
 
-        log.warning("Anfrage abgelehnt (%s %s): %s - ggf. ORBIT_ALLOWED_HOSTS setzen.",
+        log.warning("Anfrage abgelehnt (%s %s): %s - ggf. PANORAMA_ALLOWED_HOSTS setzen.",
                     scope["type"], scope.get("path"), reason)
         if scope["type"] == "websocket":
             # Close vor dem Accept -> der Server antwortet mit HTTP 403.
@@ -181,6 +181,6 @@ class HostGuardMiddleware:
             await send({"type": "websocket.close", "code": 1008})
             return
         response = PlainTextResponse(
-            "Host not allowed. Add it to ORBIT_ALLOWED_HOSTS.", status_code=400
+            "Host not allowed. Add it to PANORAMA_ALLOWED_HOSTS.", status_code=400
         )
         await response(scope, receive, send)

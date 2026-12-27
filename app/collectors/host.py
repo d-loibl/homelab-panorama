@@ -33,7 +33,7 @@ CONTAINER_BLOCKLIST = {
 RETRY_MIN_SECONDS = 15.0
 RETRY_MAX_SECONDS = 300.0
 # Aus `info` nur diese Zweige holen - der Rest (Displays, Devices, Versionen)
-# ist statisch und interessiert Orbit nicht.
+# ist statisch und interessiert Panorama nicht.
 INFO_SUBFIELDS = {"cpu", "memory", "os", "system", "versions"}
 # NICHT `temperature`: vor API 4.37.6 weckt das bei jedem Poll alle
 # schlafenden Festplatten. Dasselbe gilt fuer die Abfrage
@@ -339,7 +339,7 @@ class HostClient:
         working = [self._blocks[n] for n in FALLBACK_BLOCKS if n in self._blocks]
         self._container_path = ("docker", "containers") if "docker" in self._blocks else None
         self._vm_path = ("vms", "domain") if "vms" in self._blocks else None
-        self._query = "query OrbitState { " + " ".join(working) + " }"
+        self._query = "query PanoramaState { " + " ".join(working) + " }"
         log.info("Host-Query aus %d Bloecken zusammengesetzt%s.", len(working),
                  f" (spaeter erneut: {', '.join(sorted(self._pending))})"
                  if self._pending else "")
@@ -412,7 +412,7 @@ class HostClient:
             if sel:
                 blocks.append(f"{root} {{ {sel} }}")
 
-        return "query OrbitState { " + " ".join(blocks) + " }"
+        return "query PanoramaState { " + " ".join(blocks) + " }"
 
     # -- Abruf ---------------------------------------------------------------
 

@@ -169,7 +169,7 @@ const ui = new UI({
   onPanelChange: (u) => { occlusion = u.occlusion(); },
 });
 
-// Sprache: Default kommt aus ORBIT_LANGUAGE (state.lang), der Button im HUD
+// Sprache: Default kommt aus PANORAMA_LANGUAGE (state.lang), der Button im HUD
 // schaltet live um und merkt sich die Wahl im Browser (localStorage).
 applyTranslations();
 document.getElementById('lang-btn').onclick = () => i18n.toggle();

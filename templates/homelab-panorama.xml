@@ -1,11 +1,11 @@
 <Container version="2">
-  <Name>Homelab-Orbit</Name>
-  <Repository>ghcr.io/d-loibl/homelab-orbit:latest</Repository>
-  <Registry>https://github.com/d-loibl/homelab-orbit/pkgs/container/homelab-orbit</Registry>
+  <Name>Homelab-Panorama</Name>
+  <Repository>ghcr.io/d-loibl/homelab-panorama:latest</Repository>
+  <Registry>https://github.com/d-loibl/homelab-panorama/pkgs/container/homelab-panorama</Registry>
   <Network>bridge</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
-  <Icon>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/icon.png</Icon>
+  <Icon>https://raw.githubusercontent.com/d-loibl/homelab-panorama/main/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8800]/</WebUI>
   <Overview><![CDATA[
 Walkable 3D digital twin of your homelab: internet uplink, router, host and every container as nodes that glow with real CPU/RAM load, with particle flows along service edges.
@@ -14,26 +14,26 @@ Walkable 3D digital twin of your homelab: internet uplink, router, host and ever
 - Optional per-container CPU/RAM from the container engine through a filtering socket proxy (off by default, see the README)
 - WAN throughput and optional LAN device list from a TR-064 capable router
 
-No authentication: LAN or VPN only, do not expose it to the internet. Set HOST_URL to the IP of this server (e.g. http://192.168.1.10/graphql) if host.local does not resolve inside the container. The UI is bilingual (German/English): ORBIT_LANGUAGE sets the default for visitors, and the DE/EN button in the header switches live.
+No authentication: LAN or VPN only, do not expose it to the internet. Set HOST_URL to the IP of this server (e.g. http://192.168.1.10/graphql) if host.local does not resolve inside the container. The UI is bilingual (German/English): PANORAMA_LANGUAGE sets the default for visitors, and the DE/EN button in the header switches live.
 
-Start without any settings in demo mode (ORBIT_MODE=demo) to see the scene first.
+Start without any settings in demo mode (PANORAMA_MODE=demo) to see the scene first.
   ]]></Overview>
-  <Support>https://github.com/d-loibl/homelab-orbit/issues</Support>
-  <Project>https://github.com/d-loibl/homelab-orbit</Project>
-  <ReadMe>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/README.md</ReadMe>
+  <Support>https://github.com/d-loibl/homelab-panorama/issues</Support>
+  <Project>https://github.com/d-loibl/homelab-panorama</Project>
+  <ReadMe>https://raw.githubusercontent.com/d-loibl/homelab-panorama/main/README.md</ReadMe>
   <Category>Tools:System Network:Other</Category>
   <ExtraSearchTerms>homelab digital twin 3d webgl container topology visualization</ExtraSearchTerms>
   <Requires>Live mode needs a host GraphQL API (read-only API key with access to containers, system info and array).</Requires>
   <MinVer>6.12.0</MinVer>
   <License>MIT</License>
-  <Screenshot>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/docs/img/hero.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/docs/img/detail.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/d-loibl/homelab-panorama/main/docs/img/hero.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/d-loibl/homelab-panorama/main/docs/img/detail.png</Screenshot>
 
-  <Config Name="WebUI Port" Target="8800" Default="8800" Mode="tcp" Description="HTTP port of the Orbit web UI (container port)." Type="Port" Display="always" Required="true" Mask="false"/>
-  <Config Name="Config folder" Target="/config" Default="/mnt/user/appdata/homelab-orbit" Mode="rw" Description="Optional: put your own config.yaml / external-nodes.yaml here (see the repository). Bundled defaults are used when the files are missing." Type="Path" Display="always" Required="false" Mask="false"/>
+  <Config Name="WebUI Port" Target="8800" Default="8800" Mode="tcp" Description="HTTP port of the Panorama web UI (container port)." Type="Port" Display="always" Required="true" Mask="false"/>
+  <Config Name="Config folder" Target="/config" Default="/mnt/user/appdata/homelab-panorama" Mode="rw" Description="Optional: put your own config.yaml / external-nodes.yaml here (see the repository). Bundled defaults are used when the files are missing." Type="Path" Display="always" Required="false" Mask="false"/>
 
-  <Config Name="UI language" Target="ORBIT_LANGUAGE" Default="en" Mode="" Description="Default language for the web UI: de or en. Visitors can switch live with the DE/EN button (stored per browser)." Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="Mode" Target="ORBIT_MODE" Default="live" Mode="" Description="live = query the real homelab, demo = synthetic demo lab without credentials." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="UI language" Target="PANORAMA_LANGUAGE" Default="en" Mode="" Description="Default language for the web UI: de or en. Visitors can switch live with the DE/EN button (stored per browser)." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Mode" Target="PANORAMA_MODE" Default="live" Mode="" Description="live = query the real homelab, demo = synthetic demo lab without credentials." Type="Variable" Display="always" Required="true" Mask="false"/>
   <Config Name="Host API URL" Target="HOST_URL" Default="http://host.local/graphql" Mode="" Description="Host GraphQL endpoint. Use http://SERVER-IP/graphql if the hostname does not resolve inside the container." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Host API key" Target="HOST_API_KEY" Default="" Mode="" Description="Read-only API key from Settings -> Management Access -> API Keys (containers, system info, array)." Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="Host verify TLS" Target="HOST_VERIFY_TLS" Default="true" Mode="" Description="Set to false for self-signed HTTPS." Type="Variable" Display="advanced" Required="false" Mask="false"/>
@@ -43,7 +43,7 @@ Start without any settings in demo mode (ORBIT_MODE=demo) to see the scene first
   <Config Name="Router (TR-064) URL" Target="ROUTER_URL" Default="http://router.local:49000" Mode="" Description="TR-064 endpoint of the router, e.g. http://router.local:49000." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Router (TR-064) username" Target="ROUTER_USERNAME" Default="" Mode="" Description="Only needed for the LAN device list." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Router (TR-064) password" Target="ROUTER_PASSWORD" Default="" Mode="" Description="Only needed for the LAN device list." Type="Variable" Display="advanced" Required="false" Mask="true"/>
-  <Config Name="Allowed hosts" Target="ORBIT_ALLOWED_HOSTS" Default="" Mode="" Description="Extra host names Orbit answers to, e.g. orbit.example.com,*.router.box (comma separated). IPs and local names work without this." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Allowed hosts" Target="PANORAMA_ALLOWED_HOSTS" Default="" Mode="" Description="Extra host names Panorama answers to, e.g. panorama.example.com,*.router.box (comma separated). IPs and local names work without this." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Config file" Target="CONFIG_FILE" Default="/config/config.yaml" Mode="" Description="Path to config.yaml inside the container. Falls back to the bundled defaults when missing." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="External nodes file" Target="EXTERNAL_NODES_FILE" Default="/config/external-nodes.yaml" Mode="" Description="Path to external-nodes.yaml inside the container. Falls back to the bundled defaults when missing." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Log level" Target="LOG_LEVEL" Default="INFO" Mode="" Description="Python log level." Type="Variable" Display="advanced" Required="false" Mask="false"/>

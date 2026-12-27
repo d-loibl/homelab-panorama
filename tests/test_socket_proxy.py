@@ -34,7 +34,7 @@ def test_proxy_is_hardened(compose):
     cmd = proxy["command"]
     assert proxy["image"].startswith("wollomatic/socket-proxy:")
     assert "@sha256:" in proxy["image"]
-    assert "-allowfrom=homelab-orbit" in cmd
+    assert "-allowfrom=homelab-panorama" in cmd
     assert not [c for c in cmd if c.startswith(("-allowPOST", "-allowPUT", "-allowDELETE",
                                                 "-allowHEAD", "-allowPATCH"))]
     assert proxy["read_only"] is True
@@ -59,7 +59,7 @@ def test_allowed_paths(compose, path):
 @pytest.mark.parametrize(
     "path",
     [f"/containers/{CID}/json", f"/v1.47/containers/{CID}/json", f"/containers/{CID}/logs",
-     f"/containers/{CID}/archive", f"/containers/{CID}/top", "/containers/orbit/json",
+     f"/containers/{CID}/archive", f"/containers/{CID}/top", "/containers/panorama/json",
      "/containers/../stats", "/info", "/images/json", "/events", "/version/x",
      "/containers/json/x", f"/containers/{CID}/stats/x", "/v1.47/_ping/x"],
 )

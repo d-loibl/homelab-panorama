@@ -8,7 +8,7 @@ import asyncio
 import json
 import os
 
-os.environ["ORBIT_MODE"] = "demo"
+os.environ["PANORAMA_MODE"] = "demo"
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402
@@ -18,7 +18,7 @@ from app import hub as hub_module  # noqa: E402
 from app import main  # noqa: E402
 from app.collectors.containerstats import ContainerStats  # noqa: E402
 from app.collectors.router import RouterSnapshot  # noqa: E402
-from app.hub import OrbitHub  # noqa: E402
+from app.hub import PanoramaHub  # noqa: E402
 from app.models import ContainerInfo, HostInfo, HostSnapshot  # noqa: E402
 
 
@@ -113,9 +113,9 @@ def _host(state: dict) -> str:
 
 @pytest.fixture
 def make_hub(monkeypatch):
-    def make(**poll) -> OrbitHub:
+    def make(**poll) -> PanoramaHub:
         monkeypatch.setattr(hub_module, "poll_interval", lambda key, default: poll.get(key, default))
-        hub = OrbitHub()
+        hub = PanoramaHub()
         hub.demo = False
         hub.collector = Source(_host_snapshot)
         hub.stats_collector = Source(lambda n: {"web": ContainerStats(cpu_percent=float(n))})
@@ -133,7 +133,7 @@ def make_hub(monkeypatch):
     return make
 
 
-def _all_calls(hub: OrbitHub) -> dict[str, list[float]]:
+def _all_calls(hub: PanoramaHub) -> dict[str, list[float]]:
     return {"host": hub.collector.calls, "containers": hub.stats_collector.calls,
             "router": hub.router_client.calls, "external": hub.external_calls}
 

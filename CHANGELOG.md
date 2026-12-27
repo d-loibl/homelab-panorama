@@ -4,9 +4,28 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.0] – 2026-12-27
+
+Rename release: Homelab Orbit is now Homelab Panorama.
 
 ### Changed (breaking)
+- Renamed the project, repository, GHCR package and image to Homelab Panorama
+  / `homelab-panorama` (`ghcr.io/d-loibl/homelab-panorama`). Compose/stack
+  services and containers are named `homelab-panorama`, the Unraid template is
+  `templates/homelab-panorama.xml` with `<Name>Homelab-Panorama</Name>`, and
+  the app title, UI brand, README and docs use the new name.
+- Environment variables renamed: `ORBIT_MODE` → `PANORAMA_MODE`,
+  `ORBIT_HOST` → `PANORAMA_HOST`, `ORBIT_PORT` → `PANORAMA_PORT`,
+  `ORBIT_LANGUAGE` → `PANORAMA_LANGUAGE`, `ORBIT_ALLOWED_HOSTS` →
+  `PANORAMA_ALLOWED_HOSTS`. Existing `.env` files, compose stacks and
+  templates must be updated.
+- Settings/config keys renamed: `orbit_mode` → `panorama_mode`,
+  `orbit_host` → `panorama_host`, `orbit_port` → `panorama_port`,
+  `orbit_language` → `panorama_language`, `orbit_allowed_hosts` →
+  `panorama_allowed_hosts`; `OrbitHub` → `PanoramaHub`; browser storage key
+  `orbit-lang` → `panorama-lang`.
+
+### Changed
 - Trademark cleanup: user-facing labels, configuration names and module/file
   names are now generic; no third-party brand names are used in prose, config
   or templates. Previously the project used vendor-specific names.

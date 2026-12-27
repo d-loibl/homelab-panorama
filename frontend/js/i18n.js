@@ -1,4 +1,4 @@
-// UI-Sprache DE/EN. Der Default kommt vom Server (ORBIT_LANGUAGE, liegt als
+// UI-Sprache DE/EN. Der Default kommt vom Server (PANORAMA_LANGUAGE, liegt als
 // state.lang im Scene State); eine Auswahl im Browser (localStorage) gewinnt
 // und bleibt ueber Reloads erhalten.
 //
@@ -7,7 +7,7 @@
 // tests/test_i18n.py die Schluessel beider Sprachen ohne Node pruefen.
 
 export const LANGS = ['de', 'en'];
-const STORAGE_KEY = 'orbit-lang';
+const STORAGE_KEY = 'panorama-lang';
 
 const de = {
   'scene.aria': '3D-Ansicht des Homelabs',
@@ -254,7 +254,7 @@ class I18n {
 
   toggle() { this.set(this.lang === 'de' ? 'en' : 'de'); }
 
-  // Server-Default (ORBIT_LANGUAGE) uebernehmen, solange der Nutzer im Browser
+  // Server-Default (PANORAMA_LANGUAGE) uebernehmen, solange der Nutzer im Browser
   // noch nichts gewaehlt hat.
   adoptDefault(lang) { if (!this.stored) this.set(lang, { persist: false }); }
 

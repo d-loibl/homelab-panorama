@@ -20,15 +20,15 @@ COPY config.yaml external-nodes.yaml ./
 
 # Run unprivileged. Container metrics go through the socket proxy (TCP), so the
 # container never needs access to /var/run/docker.sock.
-RUN useradd --system --uid 10001 --no-create-home orbit
-USER orbit
+RUN useradd --system --uid 10001 --no-create-home panorama
+USER panorama
 
-# Bind address/port come from ORBIT_HOST / ORBIT_PORT (see app/__main__.py);
+# Bind address/port come from PANORAMA_HOST / PANORAMA_PORT (see app/__main__.py);
 # the health check follows the same variables.
-ENV ORBIT_HOST=0.0.0.0 \
-    ORBIT_PORT=8800
+ENV PANORAMA_HOST=0.0.0.0 \
+    PANORAMA_PORT=8800
 EXPOSE 8800
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
-  CMD python -c "import os,sys,urllib.request; h=os.environ.get('ORBIT_HOST','0.0.0.0'); h='127.0.0.1' if h in ('','0.0.0.0','::') else h; h='['+h+']' if ':' in h else h; sys.exit(0 if urllib.request.urlopen('http://%s:%s/healthz' % (h, os.environ.get('ORBIT_PORT','8800')),timeout=4).status==200 else 1)"
+  CMD python -c "import os,sys,urllib.request; h=os.environ.get('PANORAMA_HOST','0.0.0.0'); h='127.0.0.1' if h in ('','0.0.0.0','::') else h; h='['+h+']' if ':' in h else h; sys.exit(0 if urllib.request.urlopen('http://%s:%s/healthz' % (h, os.environ.get('PANORAMA_PORT','8800')),timeout=4).status==200 else 1)"
 
 CMD ["python", "-m", "app"]

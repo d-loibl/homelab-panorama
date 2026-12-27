@@ -4,7 +4,7 @@
     uv run --with playwright scripts/screenshots.py
     # first run only: uv run --with playwright playwright install chromium
 
-Starts Orbit with ORBIT_MODE=demo on a free port, drives headless Chromium and
+Starts Panorama with PANORAMA_MODE=demo on a free port, drives headless Chromium and
 writes PNGs to docs/img/. Demo data only - never point this at a live instance.
 """
 
@@ -42,7 +42,7 @@ def wait_healthy(url: str, timeout: float = 30) -> None:
         except OSError:
             pass
         time.sleep(0.3)
-    raise RuntimeError("Orbit did not come up")
+    raise RuntimeError("Panorama did not come up")
 
 
 def wait_scene(page: Page, settle: float) -> None:
@@ -76,8 +76,8 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     port = free_port()
     url = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "ORBIT_MODE": "demo", "ROUTER_ENABLED": "true",
-           "ORBIT_LANGUAGE": "en"}
+    env = {**os.environ, "PANORAMA_MODE": "demo", "ROUTER_ENABLED": "true",
+           "PANORAMA_LANGUAGE": "en"}
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--no-access-log"],
         cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,

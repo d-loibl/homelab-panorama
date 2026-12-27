@@ -1,9 +1,9 @@
-"""Check that the container-engine socket proxy only lets Orbit's read-only calls through.
+"""Check that the container-engine socket proxy only lets Panorama's read-only calls through.
 
 Runs with the Python standard library only, so it can be piped into the
-running Orbit container (the only client the proxy accepts):
+running Panorama container (the only client the proxy accepts):
 
-    docker exec -i homelab-orbit python - < scripts/check_socket_proxy.py
+    docker exec -i homelab-panorama python - < scripts/check_socket_proxy.py
 
 Optional first argument: proxy URL (default: $DOCKER_HOST or
 tcp://socket-proxy:2375). Exit code 0 = everything as expected.

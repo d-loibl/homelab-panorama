@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.hub import OrbitHub
+from app.hub import PanoramaHub
 from app.i18n import normalize_lang, t
 from app.security import HostGuard, HostGuardMiddleware
 
@@ -28,9 +28,9 @@ logging.basicConfig(
 # auf DEBUG den Wert eines ungueltigen Headers (API-Key).
 for _noisy in ("httpx", "httpcore"):
     logging.getLogger(_noisy).setLevel(logging.WARNING)
-log = logging.getLogger("orbit")
+log = logging.getLogger("panorama")
 
-hub = OrbitHub()
+hub = PanoramaHub()
 
 
 @asynccontextmanager
@@ -42,11 +42,11 @@ async def lifespan(app: FastAPI):
         await hub.stop()
 
 
-app = FastAPI(title="Homelab Orbit", lifespan=lifespan)
+app = FastAPI(title="Homelab Panorama", lifespan=lifespan)
 
 # Schutz gegen DNS-Rebinding und Cross-Site-WebSocket-Hijacking, siehe
 # app/security.py. Gilt fuer alle Routen inkl. /ws, /api/state und /healthz.
-app.add_middleware(HostGuardMiddleware, guard=HostGuard(get_settings().orbit_allowed_hosts))
+app.add_middleware(HostGuardMiddleware, guard=HostGuard(get_settings().panorama_allowed_hosts))
 
 
 @app.middleware("http")
@@ -66,7 +66,7 @@ async def cache_headers(request, call_next):
 
 @app.get("/healthz")
 async def healthz() -> JSONResponse:
-    lang = normalize_lang(get_settings().orbit_language)
+    lang = normalize_lang(get_settings().panorama_language)
     if not hub.stats_collector:
         container_stats = t(lang, "health.off")
     elif hub.stats_collector.available:

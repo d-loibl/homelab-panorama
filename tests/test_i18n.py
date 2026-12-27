@@ -103,7 +103,7 @@ def test_router_texts_follow_language():
 
 
 def test_env_variable_sets_default_language(monkeypatch):
-    monkeypatch.setenv("ORBIT_LANGUAGE", "en")
+    monkeypatch.setenv("PANORAMA_LANGUAGE", "en")
     config.get_settings.cache_clear()
     config.get_config.cache_clear()
     try:
@@ -111,7 +111,7 @@ def test_env_variable_sets_default_language(monkeypatch):
         assert state.lang == "en"
         assert next(g for g in state.groups if g.id == "data").label == "Data"
     finally:
-        monkeypatch.delenv("ORBIT_LANGUAGE")
+        monkeypatch.delenv("PANORAMA_LANGUAGE")
         config.get_settings.cache_clear()
         config.get_config.cache_clear()
 
@@ -185,6 +185,6 @@ def test_config_groups_are_bilingual():
 
 
 def test_ca_template_offers_language_variable():
-    tpl = (ROOT / "templates" / "homelab-orbit.xml").read_text(encoding="utf-8")
-    assert 'Target="ORBIT_LANGUAGE"' in tpl
+    tpl = (ROOT / "templates" / "homelab-panorama.xml").read_text(encoding="utf-8")
+    assert 'Target="PANORAMA_LANGUAGE"' in tpl
     assert 'Default="en"' in tpl
