@@ -2,14 +2,14 @@
 #   docker compose up --build   ->  http://localhost:8800
 # For live data see docker-compose.live.yml.
 services:
-  homelab-orbit:
+  homelab-panorama:
     build: .
-    image: homelab-orbit:latest
-    container_name: homelab-orbit
+    image: homelab-panorama:latest
+    container_name: homelab-panorama
     restart: unless-stopped
     ports:
-      # LAN only. Orbit has no authentication - do not expose it to the internet.
+      # LAN only. Panorama has no authentication - do not expose it to the internet.
       - "8800:8800"
     environment:
-      ORBIT_MODE: demo
-      ORBIT_LANGUAGE: ${ORBIT_LANGUAGE:-de}    # de | en
+      PANORAMA_MODE: demo
+      PANORAMA_LANGUAGE: ${PANORAMA_LANGUAGE:-de}    # de | en

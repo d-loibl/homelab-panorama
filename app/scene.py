@@ -138,7 +138,7 @@ def build_scene(
     links: list[Link] | None = None,
     lang: str | None = None,
 ) -> SceneState:
-    lang = normalize_lang(lang or get_settings().orbit_language)
+    lang = normalize_lang(lang or get_settings().panorama_language)
     cfg = get_config()
     groups_cfg: dict[str, Any] = cfg.get("groups") or {}
     default_cfg = cfg.get("default_group") or {

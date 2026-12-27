@@ -1,5 +1,5 @@
 # Geraete, die NICHT als Container/VM auf dem Host laufen
-# (z. B. ein GPU-Rechner mit Ollama). Orbit prueft sie per HTTP-Healthcheck.
+# (z. B. ein GPU-Rechner mit Ollama). Panorama prueft sie per HTTP-Healthcheck.
 external_nodes:
   - name: "GPU Workstation"
     type: "compute"

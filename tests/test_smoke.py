@@ -3,7 +3,7 @@
 import os
 import time
 
-os.environ["ORBIT_MODE"] = "demo"
+os.environ["PANORAMA_MODE"] = "demo"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

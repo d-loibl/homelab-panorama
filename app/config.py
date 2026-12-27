@@ -17,14 +17,14 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    orbit_mode: str = "demo"  # live | demo
+    panorama_mode: str = "demo"  # live | demo
 
     host_url: str = "http://host.local/graphql"
     host_api_key: str = ""
     host_verify_tls: bool = True
 
     # Per-Container-Metriken: die Host-API liefert dafuer nichts, deshalb
-    # direkt an der Container-Engine. unix:// wenn Orbit auf demselben Host laeuft.
+    # direkt an der Container-Engine. unix:// wenn Panorama auf demselben Host laeuft.
     docker_stats_enabled: bool = True
     docker_host: str = "unix:///var/run/docker.sock"
 
@@ -34,16 +34,16 @@ class Settings(BaseSettings):
     router_username: str = ""
     router_password: str = ""
 
-    orbit_host: str = "0.0.0.0"
-    orbit_port: int = 8800
+    panorama_host: str = "0.0.0.0"
+    panorama_port: int = 8800
     # Sprache der Oberflaeche und der Server-Texte: de | en. Der Browser kann
     # jederzeit umschalten, diese Variable setzt nur den Default.
-    orbit_language: str = "de"
+    panorama_language: str = "de"
     # Zusaetzlich erlaubte Host-Namen (Komma-Liste, Wildcards wie
     # `*.example.com`, `*` schaltet die Pruefung ab). IPs, localhost und
     # lokale Namen (tower, *.local, *.lan, *.home.arpa) gehen immer.
     # Details: app/security.py.
-    orbit_allowed_hosts: str = ""
+    panorama_allowed_hosts: str = ""
     log_level: str = "INFO"
 
     config_file: Path = ROOT / "config.yaml"
@@ -51,7 +51,7 @@ class Settings(BaseSettings):
 
     @property
     def demo(self) -> bool:
-        return self.orbit_mode.lower() == "demo"
+        return self.panorama_mode.lower() == "demo"
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:

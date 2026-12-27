@@ -1,4 +1,4 @@
-# Struktur & Aussehen von Orbit. Enthaelt bewusst KEINE Secrets -> darf ins Git.
+# Struktur & Aussehen von Panorama. Enthaelt bewusst KEINE Secrets -> darf ins Git.
 
 poll:
   host_seconds: 3        # Host GraphQL
@@ -104,7 +104,7 @@ router:
 
 layout:
   # Cluster-Zentrum einzelner Gruppen ueberschreiben. Ohne Eintrag verteilt
-  # Orbit die Gruppen automatisch auf einer Kugel um den Host.
+  # Panorama die Gruppen automatisch auf einer Kugel um den Host.
   anchors:
     net: [0, 62, 0]
     clients: [0, 86, 0]

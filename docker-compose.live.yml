@@ -1,10 +1,10 @@
 # Live mode on the host itself.
-#   cp .env.example .env   # set ORBIT_MODE=live, HOST_URL, HOST_API_KEY ...
+#   cp .env.example .env   # set PANORAMA_MODE=live, HOST_URL, HOST_API_KEY ...
 #   docker compose -f docker-compose.live.yml up -d --build
 #
-# Per-container CPU/RAM comes from the container engine. Orbit never talks to the
+# Per-container CPU/RAM comes from the container engine. Panorama never talks to the
 # raw socket: a filtering socket proxy allows exactly the four read-only GET
-# endpoints Orbit uses (see below). How to verify: README -> "Verify the
+# endpoints Panorama uses (see below). How to verify: README -> "Verify the
 # container socket proxy".
 services:
   socket-proxy:
@@ -16,13 +16,13 @@ services:
     # env incl. API keys), logs, archive, exec, images, POST/DELETE ... - is
     # answered with 403/405. Pinned by tag + digest; bump both together.
     image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
-    container_name: homelab-orbit-socket-proxy
+    container_name: homelab-panorama-socket-proxy
     restart: unless-stopped
     command:
       - '-loglevel=info'
       - '-listenip=0.0.0.0'
-      # Only the Orbit container may connect (resolved via container DNS).
-      - '-allowfrom=homelab-orbit'
+      # Only the Panorama container may connect (resolved via container DNS).
+      - '-allowfrom=homelab-panorama'
       - '-allowGET=(/v1\.[0-9]+)?/(_ping|version|containers/json|containers/[0-9a-f]{12,64}/stats)'
       - '-allowhealthcheck'
       # Engine restarts (e.g. after a host update) break the socket ->
@@ -46,18 +46,18 @@ services:
       retries: 2
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    # Internal network: only Orbit can reach the proxy, the proxy reaches nothing.
+    # Internal network: only Panorama can reach the proxy, the proxy reaches nothing.
     networks: [socket-proxy]
 
-  homelab-orbit:
+  homelab-panorama:
     build: .
-    image: homelab-orbit:latest
-    container_name: homelab-orbit
+    image: homelab-panorama:latest
+    container_name: homelab-panorama
     restart: unless-stopped
     depends_on: [socket-proxy]
     ports:
-      # LAN only. Orbit has no authentication - do not expose it to the internet.
-      # If you change ORBIT_PORT, change the right-hand side here as well.
+      # LAN only. Panorama has no authentication - do not expose it to the internet.
+      # If you change PANORAMA_PORT, change the right-hand side here as well.
       - "8800:8800"
     env_file:
       - .env

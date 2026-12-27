@@ -3,7 +3,7 @@
 import asyncio
 import os
 
-os.environ["ORBIT_MODE"] = "demo"
+os.environ["PANORAMA_MODE"] = "demo"
 
 from app.collectors.demo import DemoCollector, demo_traffic  # noqa: E402
 from app.models import ContainerInfo, HostInfo, HostSnapshot  # noqa: E402

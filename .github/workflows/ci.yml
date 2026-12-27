@@ -27,7 +27,7 @@ jobs:
         with:
           context: .
           push: false
-          tags: homelab-orbit:ci
+          tags: homelab-panorama:ci
 
   secrets:
     runs-on: ubuntu-latest

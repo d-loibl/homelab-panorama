@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Measure what Orbit costs with and without a connected browser.
+"""Measure what Panorama costs with and without a connected browser.
 
     uv run python scripts/bench_idle.py                    # this checkout
     uv run python scripts/bench_idle.py --root ../other    # another checkout
 
-Runs the real app (ORBIT_MODE=live) against local mock servers for the host
+Runs the real app (PANORAMA_MODE=live) against local mock servers for the host
 API, the container engine, the router and two external nodes - no real host is contacted. The
 mocks live in their own process, so the CPU time is the app's alone. Reported
 per phase: CPU time of the app process (/proc, Linux only), upstream requests
@@ -234,7 +234,7 @@ def main() -> None:
         nodes.write_text(json.dumps({"external_nodes": [
             {"name": f"box{i}", "healthcheck_url": f"{mock}/external/{i}"} for i in range(2)]}))
         env = os.environ | {
-            "ORBIT_MODE": "live", "ORBIT_HOST": "127.0.0.1", "ORBIT_PORT": str(port),
+            "PANORAMA_MODE": "live", "PANORAMA_HOST": "127.0.0.1", "PANORAMA_PORT": str(port),
             "HOST_URL": f"{mock}/graphql", "HOST_API_KEY": "bench",
             "DOCKER_STATS_ENABLED": "true", "DOCKER_HOST": f"tcp://127.0.0.1:{mock_port}",
             "ROUTER_ENABLED": "true", "ROUTER_URL": mock, "ROUTER_PASSWORD": "bench",

@@ -1,6 +1,6 @@
 [project]
-name = "homelab-orbit"
-version = "0.4.2"
+name = "homelab-panorama"
+version = "0.5.0"
 description = "3D digital twin of a homelab network"
 requires-python = ">=3.12"
 dependencies = [

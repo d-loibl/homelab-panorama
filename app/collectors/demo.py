@@ -144,7 +144,7 @@ class DemoCollector:
         ]
 
         host = HostInfo(
-            name="orbit-demo",
+            name="panorama-demo",
             cpu_percent=round(min(99.0, cpu_sum / _HOST_CORES + 6 + 3 * math.sin(t / 29)), 1),
             mem_percent=round(mem_sum / _HOST_MEM_TOTAL * 100 + 22, 1),
             mem_total_bytes=_HOST_MEM_TOTAL,
@@ -244,7 +244,7 @@ _DEMO_CLIENTS = [
     ("tv", "192.168.1.30", "Ethernet"),
     ("printer", "192.168.1.40", "802.11"),
     ("smart-plug", "192.168.1.50", "802.11"),
-    ("orbit-demo", "192.168.1.10", "Ethernet"),   # wird zum Host gemappt
+    ("panorama-demo", "192.168.1.10", "Ethernet"),   # wird zum Host gemappt
 ]
 
 

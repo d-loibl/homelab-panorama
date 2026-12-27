@@ -33,7 +33,7 @@ globalThis.WebSocket = class {
   finish() { this.readyState = 3; this.onclose(); }
 };
 let onVisibility;
-globalThis.location = { protocol: 'http:', host: 'orbit' };
+globalThis.location = { protocol: 'http:', host: 'panorama' };
 globalThis.document = { hidden: false, addEventListener: (_, fn) => { onVisibility = fn; } };
 const setHidden = (hidden) => { document.hidden = hidden; onVisibility(); };
 

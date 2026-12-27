@@ -7,21 +7,21 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-REPO_SLUG = "d-loibl/homelab-orbit"
+REPO_SLUG = "d-loibl/homelab-panorama"
 RAW = f"https://raw.githubusercontent.com/{REPO_SLUG}/main/"
 
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def _template() -> ET.Element:
-    return ET.parse(ROOT / "templates" / "homelab-orbit.xml").getroot()
+    return ET.parse(ROOT / "templates" / "homelab-panorama.xml").getroot()
 
 
 def test_template_required_fields():
     t = _template()
     assert t.tag == "Container"
     assert re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", t.findtext("Name") or "")
-    assert t.findtext("Repository", "").startswith("ghcr.io/d-loibl/homelab-orbit:")
+    assert t.findtext("Repository", "").startswith("ghcr.io/d-loibl/homelab-panorama:")
     assert t.findtext("Overview")
     assert t.findtext("Project") or t.findtext("Support")
     assert t.findtext("License") == "MIT"
@@ -59,7 +59,7 @@ def test_template_config_entries_are_valid():
     targets = {(c.get("Type"), c.get("Target")) for c in configs}
     assert ("Port", "8800") in targets
     assert ("Variable", "HOST_API_KEY") in targets
-    assert ("Variable", "ORBIT_MODE") in targets
+    assert ("Variable", "PANORAMA_MODE") in targets
     # Community Apps: alle neun Attribute auf jedem Config-Eintrag, Elementtext
     # leer (Werte nur in Default), keine spitzen Klammern in Beschreibungen.
     required_attrs = {

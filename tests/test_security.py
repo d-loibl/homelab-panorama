@@ -2,7 +2,7 @@
 
 import os
 
-os.environ["ORBIT_MODE"] = "demo"
+os.environ["PANORAMA_MODE"] = "demo"
 
 import pytest  # noqa: E402
 from fastapi import FastAPI, WebSocket  # noqa: E402
@@ -20,8 +20,8 @@ from app.security import HostGuard, HostGuardMiddleware, split_host  # noqa: E40
     [
         "127.0.0.1", "127.0.0.1:8800", "localhost:8800", "10.0.0.5:8800",
         "[::1]:8800", "::1", "[fd00::5]", "tower", "tower:8800",
-        "tower.local", "orbit.lan:8800", "orbit.home.arpa", "app.localhost",
-        "orbit.internal",
+        "tower.local", "panorama.lan:8800", "panorama.home.arpa", "app.localhost",
+        "panorama.internal",
     ],
 )
 def test_default_hosts_allowed(host):
@@ -30,7 +30,7 @@ def test_default_hosts_allowed(host):
 
 @pytest.mark.parametrize(
     "host",
-    ["evil.example", "evil.example:8800", "orbit.example.com", "router.box",
+    ["evil.example", "evil.example:8800", "panorama.example.com", "router.box",
      "tower.local.evil.example", "localhost.evil.example", ""],
 )
 def test_foreign_hosts_rejected(host):
@@ -38,9 +38,9 @@ def test_foreign_hosts_rejected(host):
 
 
 def test_explicit_and_wildcard_hosts():
-    guard = HostGuard("orbit.example.com, *.lab.example")
-    assert guard.host_allowed("orbit.example.com:443")
-    assert guard.host_allowed("ORBIT.example.com")
+    guard = HostGuard("panorama.example.com, *.lab.example")
+    assert guard.host_allowed("panorama.example.com:443")
+    assert guard.host_allowed("PANORAMA.example.com")
     assert guard.host_allowed("a.lab.example")
     assert not guard.host_allowed("lab.example.evil.example")
     assert not guard.host_allowed("other.example.com")
@@ -67,8 +67,8 @@ def test_split_host():
         (None, "10.0.0.5:8800"),                          # non-browser client
         ("http://10.0.0.5:8800", "10.0.0.5:8800"),
         ("http://tower.local:8800", "tower.local:8800"),
-        ("https://orbit.example.com", "orbit.example.com"),  # TLS at the proxy
-        ("http://orbit.example.com", "orbit.example.com"),
+        ("https://panorama.example.com", "panorama.example.com"),  # TLS at the proxy
+        ("http://panorama.example.com", "panorama.example.com"),
         ("http://[::1]:8800", "[::1]:8800"),
     ],
 )
@@ -94,9 +94,9 @@ def test_cross_origin_rejected(origin, host):
 def test_explicit_origin_for_rewriting_proxy():
     # A proxy that rewrites Host to the upstream name still works if the
     # public name is allowed explicitly.
-    guard = HostGuard("orbit.example.com")
-    assert guard.origin_allowed("https://orbit.example.com", "homelab-orbit:8800")
-    assert not HostGuard().origin_allowed("https://orbit.example.com", "homelab-orbit:8800")
+    guard = HostGuard("panorama.example.com")
+    assert guard.origin_allowed("https://panorama.example.com", "homelab-panorama:8800")
+    assert not HostGuard().origin_allowed("https://panorama.example.com", "homelab-panorama:8800")
 
 
 # --- End-to-end through the real app ----------------------------------------
@@ -160,16 +160,16 @@ def test_middleware_with_explicit_allowlist():
         await ws.send_text("hi")
         await ws.close()
 
-    mini.add_middleware(HostGuardMiddleware, guard=HostGuard("orbit.example.com"))
+    mini.add_middleware(HostGuardMiddleware, guard=HostGuard("panorama.example.com"))
     client = TestClient(mini)
-    assert client.get("/ping", headers={"host": "orbit.example.com"}).status_code == 200
+    assert client.get("/ping", headers={"host": "panorama.example.com"}).status_code == 200
     assert client.get("/ping", headers={"host": "evil.example"}).status_code == 400
     with client.websocket_connect(
-        "/ws", headers={"host": "orbit.example.com", "origin": "https://orbit.example.com"}
+        "/ws", headers={"host": "panorama.example.com", "origin": "https://panorama.example.com"}
     ) as ws:
         assert ws.receive_text() == "hi"
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect(
-            "/ws", headers={"host": "orbit.example.com", "origin": "https://evil.example"}
+            "/ws", headers={"host": "panorama.example.com", "origin": "https://evil.example"}
         ):
             pass

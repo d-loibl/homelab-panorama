@@ -46,7 +46,7 @@ STATS_RESAMPLE_SECONDS = 1.0
 SOURCE_LABELS = {"host": "Host", "containers": "Container", "router": "Router"}
 
 
-class OrbitHub:
+class PanoramaHub:
     def __init__(self) -> None:
         self.settings = get_settings()
         self.demo = self.settings.demo
@@ -60,7 +60,7 @@ class OrbitHub:
             )
         )
         self.snapshot = HostSnapshot(
-            ok=False, error=t(normalize_lang(self.settings.orbit_language), "source.no_fetch")
+            ok=False, error=t(normalize_lang(self.settings.panorama_language), "source.no_fetch")
         )
         self.router: RouterSnapshot | None = None
         self.container_stats: dict[str, ContainerStats] = {}
@@ -85,7 +85,7 @@ class OrbitHub:
         self.traffic: dict[tuple[str, str], float] = {}
         self.external: list[dict[str, Any]] = [dict(n) for n in get_external_nodes()]
         self.state: SceneState = build_scene(
-            self.snapshot, self.external, self.traffic, self.settings.orbit_mode
+            self.snapshot, self.external, self.traffic, self.settings.panorama_mode
         )
         self.clients: set[Any] = set()
         self._tasks: list[asyncio.Task] = []
@@ -103,7 +103,7 @@ class OrbitHub:
     # -- Lebenszyklus --------------------------------------------------------
 
     async def start(self) -> None:
-        log.info("Hub startet im Modus '%s'", self.settings.orbit_mode)
+        log.info("Hub startet im Modus '%s'", self.settings.panorama_mode)
         # Events binden sich an den laufenden Event-Loop, deshalb hier neu.
         self._wake, self._fresh = asyncio.Event(), asyncio.Event()
         self._wake_sources()
@@ -302,7 +302,7 @@ class OrbitHub:
         )
         self.state = build_scene(
             self.snapshot, self.external, self.traffic,
-            self.settings.orbit_mode, self.router, links,
+            self.settings.panorama_mode, self.router, links,
         )
         # Nach dem Wecken keine Antwort: der Stand ist aus der Pause und darf
         # nicht als live durchgehen.

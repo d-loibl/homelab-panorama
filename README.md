@@ -1,17 +1,17 @@
-# Homelab Orbit
+# Homelab Panorama
 
 **A walkable 3D digital twin of your homelab** – from the internet uplink through
 the router down to every single container on your host. Nodes glow with load,
 traffic flows as particles, busy services pulse.
 
-![Homelab Orbit – full scene](docs/img/hero.png)
+![Homelab Panorama – full scene](docs/img/hero.png)
 
 One container, no build step: FastAPI serves the WebGL frontend directly and
 pushes live state over a WebSocket.
 
 > [!NOTE]
 > Hobby project, developed with AI assistance, provided as is, without warranty.
-> The UI is bilingual (German/English): `ORBIT_LANGUAGE` sets the default, a
+> The UI is bilingual (German/English): `PANORAMA_LANGUAGE` sets the default, a
 > DE/EN button in the HUD switches live. Code, config and docs are English.
 
 ## Features
@@ -35,7 +35,7 @@ pushes live state over a WebSocket.
 ## Quickstart (demo, no homelab needed)
 
 ```bash
-git clone https://github.com/d-loibl/homelab-orbit.git && cd homelab-orbit
+git clone https://github.com/d-loibl/homelab-panorama.git && cd homelab-panorama
 docker compose up --build
 # -> http://localhost:8800
 ```
@@ -43,10 +43,10 @@ docker compose up --build
 Without containers:
 
 ```bash
-uv run python -m app   # ORBIT_MODE=demo is the default; ORBIT_HOST/ORBIT_PORT apply
+uv run python -m app   # PANORAMA_MODE=demo is the default; PANORAMA_HOST/PANORAMA_PORT apply
 ```
 
-Prebuilt image (amd64 + arm64): `ghcr.io/d-loibl/homelab-orbit:latest`
+Prebuilt image (amd64 + arm64): `ghcr.io/d-loibl/homelab-panorama:latest`
 – built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on
 every push to `main` and every `v*` tag. Use it instead of `build: .` in the
 compose files or the stack file. GitHub releases carry release notes only
@@ -55,7 +55,7 @@ compose files or the stack file. GitHub releases carry release notes only
 ## Community Applications
 
 The Community Applications metadata lives in [`ca_profile.xml`](ca_profile.xml)
-and [`templates/homelab-orbit.xml`](templates/homelab-orbit.xml); the
+and [`templates/homelab-panorama.xml`](templates/homelab-panorama.xml); the
 submission checklist and the support-thread draft are in
 [`docs/community-apps.md`](docs/community-apps.md).
 
@@ -64,9 +64,9 @@ CPU/RAM is off. To get it, use the stack file (`deploy/stack.yml`) or
 `docker-compose.live.yml`, which ship the filtering socket proxy. With the
 template, run the `socket-proxy` service from one of these files yourself:
 name that container `socket-proxy` (or adjust `DOCKER_HOST`), put both
-containers on the same custom container network (not an `internal` one, Orbit
+containers on the same custom container network (not an `internal` one, Panorama
 still has to reach the host and the router), set `-allowfrom=` to the name of
-the Orbit container and turn on `DOCKER_STATS_ENABLED`.
+the Panorama container and turn on `DOCKER_STATS_ENABLED`.
 
 ## Live mode on a host
 
@@ -75,7 +75,7 @@ the Orbit container and turn on `DOCKER_STATS_ENABLED`.
 2. Configure and start:
 
    ```bash
-   cp .env.example .env      # ORBIT_MODE=live, HOST_URL, HOST_API_KEY ...
+   cp .env.example .env      # PANORAMA_MODE=live, HOST_URL, HOST_API_KEY ...
    docker compose -f docker-compose.live.yml up -d --build
    ```
 
@@ -85,7 +85,7 @@ the Orbit container and turn on `DOCKER_STATS_ENABLED`.
    uv run scripts/check_host.py --schema
    ```
 
-Recent host releases block GraphQL introspection, so Orbit probes the query
+Recent host releases block GraphQL introspection, so Panorama probes the query
 blocks one by one at startup and builds its poll query from whatever your
 version supports. A host update does not break the whole query.
 
@@ -99,7 +99,7 @@ Environment (`.env`, see [`.env.example`](.env.example)):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ORBIT_MODE` | `demo` | `demo` = synthetic data, `live` = query real APIs |
+| `PANORAMA_MODE` | `demo` | `demo` = synthetic data, `live` = query real APIs |
 | `HOST_URL` | `http://host.local/graphql` | host GraphQL endpoint |
 | `HOST_API_KEY` | – | host API key (read only) |
 | `HOST_VERIFY_TLS` | `true` | set `false` for self-signed HTTPS |
@@ -108,9 +108,9 @@ Environment (`.env`, see [`.env.example`](.env.example)):
 | `ROUTER_URL` | `http://router.local:49000` | TR-064 endpoint |
 | `ROUTER_ENABLED` | `true` | WAN throughput works without credentials |
 | `ROUTER_USERNAME` / `ROUTER_PASSWORD` | – | only needed for the device list |
-| `ORBIT_HOST` / `ORBIT_PORT` | `0.0.0.0` / `8800` | bind address of `python -m app` (the container image starts that way); adjust the compose `ports:` mapping when you change the port |
-| `ORBIT_ALLOWED_HOSTS` | – | extra host names Orbit may be reached under, e.g. `orbit.example.com,*.router.box` (see [Security](#security)) |
-| `ORBIT_LANGUAGE` | `de` | default UI language, `de` or `en`; the DE/EN button in the HUD switches live and stores the choice per browser |
+| `PANORAMA_HOST` / `PANORAMA_PORT` | `0.0.0.0` / `8800` | bind address of `python -m app` (the container image starts that way); adjust the compose `ports:` mapping when you change the port |
+| `PANORAMA_ALLOWED_HOSTS` | – | extra host names Panorama may be reached under, e.g. `panorama.example.com,*.router.box` (see [Security](#security)) |
+| `PANORAMA_LANGUAGE` | `de` | default UI language, `de` or `en`; the DE/EN button in the HUD switches live and stores the choice per browser |
 | `CONFIG_FILE` | `/app/config.yaml` | path to `config.yaml`; falls back to the bundled file when missing |
 | `EXTERNAL_NODES_FILE` | `/app/external-nodes.yaml` | path to `external-nodes.yaml`; falls back to the bundled file when missing |
 | `LOG_LEVEL` | `INFO` | |
@@ -180,7 +180,7 @@ flowchart LR
     R[Router TR-064]
     E[External health checks]
   end
-  H & C & R & E --> O[OrbitHub<br/>one poll loop per source]
+  H & C & R & E --> O[PanoramaHub<br/>one poll loop per source]
   O --> S[SceneState<br/>groups, load, edges]
   S -->|WebSocket every 2 s| B[Browser<br/>WebGL + bloom]
   S -->|/api/state| J[JSON]
@@ -200,20 +200,20 @@ scene is reproducible and the client stays dumb.
 
 ## Security
 
-- **Orbit has no authentication.** Run it on your LAN or behind your VPN /
+- **Panorama has no authentication.** Run it on your LAN or behind your VPN /
   reverse proxy with auth. Do not expose it to the internet.
 - **Host / Origin check.** To stop other web pages opened in your LAN from
-  reading the scene (DNS rebinding, cross-site WebSocket hijacking), Orbit
+  reading the scene (DNS rebinding, cross-site WebSocket hijacking), Panorama
   only answers to known host names and only accepts WebSocket connections
   whose `Origin` matches the host. Out of the box that is any IP address,
   `localhost` and local names (`tower`, `*.local`, `*.lan`, `*.home.arpa`,
   `*.internal`) – a rebinding attack needs a public domain, and those names
   cannot be registered. Behind a reverse proxy with your own domain (or for
-  `*.router.box` names) add the name to `ORBIT_ALLOWED_HOSTS`. The proxy has to
+  `*.router.box` names) add the name to `PANORAMA_ALLOWED_HOSTS`. The proxy has to
   pass the original `Host` header through (Nginx Proxy Manager, Traefik and
   Caddy do by default); `X-Forwarded-Host` is ignored on purpose, because
   without a proxy any client could set it. Non-browser clients without an
-  `Origin` header (curl, websocat) keep working. `ORBIT_ALLOWED_HOSTS=*`
+  `Origin` header (curl, websocat) keep working. `PANORAMA_ALLOWED_HOSTS=*`
   disables the check.
 - **Container-engine socket:** access to `/var/run/docker.sock` is effectively
   root on the host. The live compose file therefore puts
@@ -223,8 +223,8 @@ scene is reproducible and the client stays dumb.
   a `/v1.xx` prefix) reach the engine. Container inspect (which would reveal
   every container's environment, including API keys), logs, file archives,
   exec and all write calls are rejected. The proxy only accepts connections
-  from the Orbit container, sits on an internal network, runs with a
-  read-only root filesystem, no capabilities and `no-new-privileges`. Orbit
+  from the Panorama container, sits on an internal network, runs with a
+  read-only root filesystem, no capabilities and `no-new-privileges`. Panorama
   itself runs as an unprivileged user and never starts or stops anything.
 - Secrets live only in `.env` / your orchestrator's environment, never in the
   compose files or the repo.
@@ -237,15 +237,15 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 After `docker compose -f docker-compose.live.yml up -d`:
 
 ```bash
-# 1. Allowed vs. blocked endpoints, tested from inside the Orbit container
+# 1. Allowed vs. blocked endpoints, tested from inside the Panorama container
 #    (the only client the proxy accepts). Expect "all good".
-docker exec -i homelab-orbit python - < scripts/check_socket_proxy.py
+docker exec -i homelab-panorama python - < scripts/check_socket_proxy.py
 
 # 2. Any other container is refused outright (403, "forbidden IP"):
 docker run --rm --network "$(basename "$PWD")_socket-proxy" curlimages/curl \
   -s -o /dev/null -w '%{http_code}\n' http://socket-proxy:2375/containers/json
 
-# 3. Orbit still gets its metrics:
+# 3. Panorama still gets its metrics:
 curl -s http://localhost:8800/healthz   # "container_stats": "<n> Container"
 ```
 
@@ -273,5 +273,5 @@ uv run python scripts/bench_idle.py   # CPU + upstream requests with/without a c
 ## License
 
 [MIT](LICENSE). Bundled third-party code is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
-Homelab Orbit is an independent hobby project; no third-party trademarks or
+Homelab Panorama is an independent hobby project; no third-party trademarks or
 logos are used.

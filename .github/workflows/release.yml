@@ -1,7 +1,7 @@
 name: Release image
 
 # Baut das Multi-Arch-Image nach GHCR.
-#   push auf main -> ghcr.io/d-loibl/homelab-orbit:latest (+ :main)
+#   push auf main -> ghcr.io/d-loibl/homelab-panorama:latest (+ :main)
 #   Tag vX.Y.Z    -> :X.Y.Z, :X.Y, :latest
 # Voraussetzungen fuer Community Applications: Repo oeffentlich UND das
 # GHCR-Paket auf "public" stellen (Settings des Pakets -> Danger Zone).
@@ -46,7 +46,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/d-loibl/homelab-orbit
+          images: ghcr.io/d-loibl/homelab-panorama
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
