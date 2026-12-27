@@ -6,6 +6,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] – 2026-12-27
+
+Security patch release.
+
 ### Security
 - Vendored three.js `generateUUID()` now uses `crypto.getRandomValues()` instead
   of `Math.random()` (resolves CodeQL `js/insecure-randomness`, alert #1 on
