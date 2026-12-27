@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#03050b" />
+  <meta name="color-scheme" content="dark" />
+  <title>Homelab Orbit</title>
+  <link rel="stylesheet" href="./css/style.css?v=__V__" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='9' fill='%233ddc97'/></svg>" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/three.module.js",
+      "three/addons/": "./vendor/three/addons/",
+      "./js/net.js": "./js/net.js?v=__V__",
+      "./js/layout.js": "./js/layout.js?v=__V__",
+      "./js/graph.js": "./js/graph.js?v=__V__",
+      "./js/i18n.js": "./js/i18n.js?v=__V__",
+      "./js/ui.js": "./js/ui.js?v=__V__"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Icon-Sprite: einmal definiert, per <use> referenziert. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-groups" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 17l9 5 9-5"/></symbol>
+      <symbol id="i-labels" viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.4"/></symbol>
+      <symbol id="i-relayout" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 3.5V8H16"/></symbol>
+      <symbol id="i-intro" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="2.2"/></symbol>
+      <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></symbol>
+      <symbol id="i-rotate" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="10" ry="4.2"/><circle cx="12" cy="12" r="2.4"/><path d="M19.5 6.2l2 1.6-2.4.9"/></symbol>
+      <symbol id="i-walk" viewBox="0 0 24 24"><path d="M12 2.5v19M2.5 12h19"/><path d="M9 5.5l3-3 3 3M9 18.5l3 3 3-3M5.5 9l-3 3 3 3M18.5 9l3 3-3 3"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    </defs>
+  </svg>
+
+  <canvas id="scene" data-i18n-aria="scene.aria" aria-label="3D-Ansicht des Homelabs"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="vignette"></div>
+
+  <header id="hud-top">
+    <div class="brand glass">
+      <span class="dot" id="conn-dot" role="status" data-i18n-aria="conn.label" aria-label="Verbindung"></span>
+      <div class="brand-text">
+        <h1>HOMELAB<span>ORBIT</span></h1>
+        <div class="brand-sub"><span id="conn-text">Verbinde…</span><span id="host-sub"></span></div>
+      </div>
+      <span class="badge" id="mode-badge">–</span>
+      <button type="button" class="badge lang-btn" id="lang-btn" data-i18n-title="lang.title" data-i18n-aria="lang.title" title="Sprache wechseln (Deutsch/Englisch)" aria-label="Sprache wechseln (Deutsch/Englisch)">DE</button>
+    </div>
+    <div class="stats" id="host-stats"></div>
+    <span id="fps" data-i18n-title="fps.title" title="Bilder pro Sekunde">–</span>
+  </header>
+
+  <aside id="legend" class="glass sheet" data-i18n-aria="groups.title" aria-label="Gruppen">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="legend-head">
+      <span class="panel-title" data-i18n="groups.title">Gruppen</span>
+      <span class="legend-tools">
+        <button type="button" class="chip-btn" id="legend-all" data-i18n="groups.all">Alle</button>
+        <button type="button" class="chip-btn" id="legend-none" data-i18n="groups.none">Keine</button>
+        <button type="button" class="icon-btn" id="legend-close" data-i18n-aria="groups.close" aria-label="Gruppen schließen">
+          <svg><use href="#i-close"/></svg></button>
+      </span>
+    </div>
+    <ul id="legend-list"></ul>
+  </aside>
+
+  <section id="detail" class="glass sheet hidden" aria-live="polite" data-i18n-aria="detail.aria" aria-label="Details">
+    <div class="sheet-grip" aria-hidden="true"></div>
+    <div class="detail-head">
+      <div class="detail-kicker"><span class="swatch" id="detail-swatch"></span><span id="detail-group">–</span><span class="pill" id="detail-state">–</span></div>
+      <h2 id="detail-name">–</h2>
+      <div id="detail-sub"></div>
+      <button type="button" id="detail-close" class="icon-btn" data-i18n-aria="detail.close" aria-label="Schließen">
+        <svg><use href="#i-close"/></svg></button>
+    </div>
+    <div class="detail-scroll">
+      <div id="detail-metrics" class="metrics"></div>
+      <dl id="detail-body"></dl>
+    </div>
+  </section>
+
+  <nav id="actions" class="glass" data-i18n-aria="actions.aria" aria-label="Aktionen">
+    <button type="button" data-action="legend" aria-pressed="false" data-i18n-title="action.legend.title" title="Gruppen ein-/ausblenden (G)">
+      <svg><use href="#i-groups"/></svg><span class="lbl" data-i18n="groups.title">Gruppen</span><kbd>G</kbd></button>
+    <button type="button" data-action="labels" aria-pressed="true" data-i18n-title="action.labels.title" title="Beschriftungen (L)">
+      <svg><use href="#i-labels"/></svg><span class="lbl" data-i18n="action.labels.label">Labels</span><kbd>L</kbd></button>
+    <button type="button" data-action="relayout" data-i18n-title="action.relayout.title" title="Layout neu berechnen (R)">
+      <svg><use href="#i-relayout"/></svg><span class="lbl" data-short="Layout" data-i18n="action.relayout.label" data-i18n-short="action.relayout.short">Layout neu</span><kbd>R</kbd></button>
+    <button type="button" data-action="intro" data-i18n-title="action.intro.title" title="Intro abspielen (I)">
+      <svg><use href="#i-intro"/></svg><span class="lbl" data-i18n="action.intro.label">Intro</span><kbd>I</kbd></button>
+    <button type="button" data-action="center" data-i18n-title="action.center.title" title="Ansicht zentrieren (C)">
+      <svg><use href="#i-center"/></svg><span class="lbl" data-short="Mitte" data-i18n="action.center.label" data-i18n-short="action.center.short">Zentrieren</span><kbd>C</kbd></button>
+    <button type="button" data-action="rotate" aria-pressed="true" data-i18n-title="action.rotate.title" title="Auto-Rotation (Leertaste)">
+      <svg><use href="#i-rotate"/></svg><span class="lbl" data-short="Drehen" data-i18n="action.rotate.label" data-i18n-short="action.rotate.short">Rotation</span><kbd>␣</kbd></button>
+    <button type="button" data-action="walk" class="desktop-only" data-i18n-title="action.walk.title" title="Begehbarer Modus (F)">
+      <svg><use href="#i-walk"/></svg><span class="lbl" data-i18n="action.walk.label">Begehen</span><kbd>F</kbd></button>
+  </nav>
+
+  <footer id="hud-bottom" class="keys">
+    <span class="hint"><kbd data-i18n="hint.dragKey">Drag</kbd> <span data-i18n="hint.drag">drehen</span></span>
+    <span class="hint"><kbd data-i18n="hint.zoomKey">Scroll</kbd> <span data-i18n="hint.zoom">zoomen</span></span>
+    <span class="hint"><kbd data-i18n="hint.clickKey">Klick</kbd> <span data-i18n="hint.click">Details</span></span>
+    <span class="hint"><kbd data-i18n="hint.escKey">Esc</kbd> <span data-i18n="hint.esc">schließen</span></span>
+  </footer>
+
+  <div id="hud-touch" class="toast" role="note">
+    <span data-i18n="touch.drag">Ziehen: drehen</span><span data-i18n="touch.zoom">Zwei Finger: zoomen</span><span data-i18n="touch.tap">Tippen: Details</span>
+  </div>
+
+  <div id="lock-hint" class="hidden">
+    <div class="lock-card glass">
+      <p data-i18n="walk.title">Begehbarer Modus</p>
+      <div class="lock-keys">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span data-i18n="walk.move">bewegen</span></span>
+        <span><kbd data-i18n="walk.mouseKey">Maus</kbd> <span data-i18n="walk.look">schauen</span></span>
+        <span><kbd>Shift</kbd> <span data-i18n="walk.faster">schneller</span></span>
+        <span><kbd>Q</kbd><kbd>E</kbd> <span data-i18n="walk.downUp">runter/hoch</span></span>
+        <span><kbd>Esc</kbd> <span data-i18n="walk.back">zurück</span></span>
+      </div>
+      <small data-i18n="walk.start">Klicken, um zu starten</small>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=__V__"></script>
+</body>
+</html>

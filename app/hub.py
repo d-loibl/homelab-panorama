@@ -1,0 +1,342 @@
+"""Der Hub: haelt Collectoren, Scene State und die WebSocket-Clients zusammen.
+
+Bewusst entkoppelte Takte:
+  - ein Poll-Loop pro Quelle (3-15 s)  -> nur hier entsteht Last auf deinen APIs
+  - Broadcast-Loop  pusht (2 s)        -> unabhaengig von der Client-Anzahl
+
+Schaut niemand zu, wechselt der Hub in den Ruhebetrieb: jede Quelle wird nur
+noch alle `idle_seconds` abgefragt. Der erste Client weckt alle Quellen sofort
+und bekommt sein erstes Bild, sobald frische Daten da sind. Nach dem letzten
+Client laeuft der normale Takt noch `linger_seconds` weiter, damit ein Reload
+nichts anhaelt.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import math
+import random
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+import httpx
+
+from app.collectors.demo import DemoCollector, demo_fritz, demo_traffic
+from app.collectors.dockerstats import ContainerStats, DockerStatsCollector
+from app.collectors.fritzbox import FritzBoxClient, FritzSnapshot
+from app.collectors.unraid import UnraidClient
+from app.config import get_config, get_external_nodes, get_settings, poll_interval
+from app.i18n import normalize_lang, t
+from app.models import UnraidSnapshot
+from app.redact import public_error, public_url
+from app.scene import SceneState, build_scene
+from app.topology import derive_links
+
+log = logging.getLogger(__name__)
+
+# So lange wartet das erste Bild nach einer Pause hoechstens auf frische Daten.
+REFRESH_TIMEOUT_SECONDS = 3.0
+# Container-CPU und -Netz sind Differenzen zweier Abrufe. Der erste nach einer
+# Pause mittelt ueber die ganze Pause, deshalb folgt der zweite sofort danach.
+DOCKER_RESAMPLE_SECONDS = 1.0
+
+SOURCE_LABELS = {"unraid": "Unraid", "docker": "Docker", "router": "Router"}
+
+
+class OrbitHub:
+    def __init__(self) -> None:
+        self.settings = get_settings()
+        self.demo = self.settings.demo
+        self.collector: Any = (
+            DemoCollector()
+            if self.demo
+            else UnraidClient(
+                self.settings.unraid_url,
+                self.settings.unraid_api_key,
+                self.settings.unraid_verify_tls,
+            )
+        )
+        self.snapshot = UnraidSnapshot(
+            ok=False, error=t(normalize_lang(self.settings.orbit_language), "source.no_fetch")
+        )
+        self.fritz: FritzSnapshot | None = None
+        self.container_stats: dict[str, ContainerStats] = {}
+        self.docker: DockerStatsCollector | None = (
+            None
+            if self.demo or not self.settings.docker_stats_enabled
+            else DockerStatsCollector(self.settings.docker_host)
+        )
+        cfg_fritz = get_config().get("fritzbox") or {}
+        self.fritz_client: FritzBoxClient | None = (
+            None
+            if self.demo or not self.settings.fritzbox_enabled
+            else FritzBoxClient(
+                self.settings.fritzbox_url,
+                self.settings.fritzbox_username,
+                self.settings.fritzbox_password,
+                max_clients=int(cfg_fritz.get("max_clients", 25)),
+                ignore_names=list(cfg_fritz.get("ignore_names") or []),
+                clients_seconds=poll_interval("fritzbox_clients_seconds", 60.0),
+            )
+        )
+        self.traffic: dict[tuple[str, str], float] = {}
+        self.external: list[dict[str, Any]] = [dict(n) for n in get_external_nodes()]
+        self.state: SceneState = build_scene(
+            self.snapshot, self.external, self.traffic, self.settings.orbit_mode
+        )
+        self.clients: set[Any] = set()
+        self._tasks: list[asyncio.Task] = []
+        self._http = httpx.AsyncClient(timeout=5.0)
+        self._idle_seconds = poll_interval("idle_seconds", 60.0)
+        self._linger_seconds = poll_interval("linger_seconds", 30.0)
+        self._active_until = 0.0
+        # Wird beim Wecken gesetzt und ersetzt: wer das alte Event haelt, weiss,
+        # dass sein Abruf noch aus dem Ruhebetrieb stammt.
+        self._wake = asyncio.Event()
+        self._fresh = asyncio.Event()     # erstes Bild darf raus
+        self._stale: set[str] = set()     # Quellen ohne Abruf seit dem Wecken
+        self._refresh_timer: asyncio.TimerHandle | None = None
+
+    # -- Lebenszyklus --------------------------------------------------------
+
+    async def start(self) -> None:
+        log.info("Hub startet im Modus '%s'", self.settings.orbit_mode)
+        # Events binden sich an den laufenden Event-Loop, deshalb hier neu.
+        self._wake, self._fresh = asyncio.Event(), asyncio.Event()
+        self._wake_sources()
+        loops = {
+            "unraid": self._poll_loop("unraid", self._poll_unraid, "unraid_seconds", 3.0),
+            "external": self._poll_loop("external", self._poll_external, "external_seconds", 15.0),
+            "broadcast": self._broadcast_loop(),
+        }
+        if self.docker:
+            loops["docker"] = self._docker_loop()
+        if self.demo or self.fritz_client:
+            loops["router"] = self._poll_loop("router", self._poll_router, "fritzbox_seconds", 5.0)
+        self._tasks = [asyncio.create_task(loop, name=name) for name, loop in loops.items()]
+
+    async def stop(self) -> None:
+        if self._refresh_timer:
+            self._refresh_timer.cancel()
+        self._fresh.set()  # wartende Clients nicht haengen lassen
+        for task in self._tasks:
+            task.cancel()
+        for task in self._tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        await self._http.aclose()
+        with contextlib.suppress(Exception):
+            await self.collector.aclose()
+        for client in (self.fritz_client, self.docker):
+            if client:
+                with contextlib.suppress(Exception):
+                    await client.aclose()
+
+    # -- Ruhebetrieb ---------------------------------------------------------
+
+    @property
+    def idle(self) -> bool:
+        """Niemand schaut zu, die Nachlaufzeit ist um und kein Wecken laeuft."""
+        now = asyncio.get_running_loop().time()
+        return not self.clients and now >= self._active_until and self._fresh.is_set()
+
+    def _keep_active(self) -> None:
+        self._active_until = asyncio.get_running_loop().time() + self._linger_seconds
+
+    def _wake_sources(self) -> None:
+        """Alle Quellen sofort abfragen und das erste Bild so lange zurueckhalten."""
+        # Quellen, die schon vorher nicht antworteten, zeigen nichts Altes an -
+        # auf deren Timeout muss niemand warten.
+        self._stale = {"unraid"}
+        if self.docker and self.docker.available:
+            self._stale.add("docker")
+        if self.fritz and self.fritz.ok:
+            self._stale.add("router")
+        # Externe Knoten warten nicht mit (eine ausgeschaltete Kiste kostet den
+        # vollen Timeout), gelten aber bis zur naechsten Antwort als unbekannt.
+        for node in self.external:
+            for key in ("_online", "_state", "_load"):
+                node.pop(key, None)
+
+        self._fresh.clear()
+        if self._refresh_timer:
+            self._refresh_timer.cancel()
+        self._refresh_timer = asyncio.get_running_loop().call_later(
+            REFRESH_TIMEOUT_SECONDS, self._release_first_image
+        )
+        self._wake.set()
+        self._wake = asyncio.Event()
+
+    def _release_first_image(self) -> None:
+        self._fresh.set()
+        self._rebuild()
+
+    def _touch(self) -> None:
+        """Jemand schaut zu: Ruhebetrieb beenden, Nachlaufzeit neu starten."""
+        if self.idle:
+            self._wake_sources()
+        self._keep_active()
+
+    async def ensure_fresh(self) -> None:
+        """Nach einer Pause auf frische Daten warten, sonst sofort fertig."""
+        self._touch()
+        await self._fresh.wait()
+
+    # -- Loops ---------------------------------------------------------------
+
+    async def _poll_loop(
+        self,
+        name: str,
+        poll: Callable[[], Awaitable[None]],
+        key: str,
+        default: float,
+        resample: float | None = None,
+    ) -> None:
+        """Eine Quelle im Takt abfragen. `resample` verkuerzt den Abstand zum
+        zweiten Abruf nach dem Wecken."""
+        interval = poll_interval(key, default)
+        wake = None
+        while True:
+            woken, wake = wake is not self._wake, self._wake
+            try:
+                await poll()
+                if wake is self._wake:
+                    self._stale.discard(name)
+                if not self._stale:
+                    self._fresh.set()
+                self._rebuild()
+            except Exception:
+                log.exception("Abruf '%s' fehlgeschlagen", name)
+
+            delay: float | None = interval
+            if woken and resample:
+                delay = min(resample, interval)
+            elif self.idle:
+                delay = max(self._idle_seconds, interval) if self._idle_seconds > 0 else None
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(wake.wait(), delay)
+
+    async def _poll_unraid(self) -> None:
+        self.snapshot = await self.collector.fetch()
+        if self.demo:
+            self.traffic = demo_traffic(self.snapshot)
+
+    async def _poll_external(self) -> None:
+        await asyncio.gather(*(self._check_external(node) for node in self.external))
+
+    async def _check_external(self, node: dict[str, Any]) -> None:
+        url = node.get("healthcheck_url")
+        if self.demo:
+            # Im Demo-Modus so tun, als antwortete das Geraet.
+            node["_online"] = True
+            node["_state"] = "online"
+            node["_load"] = round(
+                0.25 + 0.25 * math.sin(time.time() / 17) + random.uniform(0, 0.1), 3
+            )
+            return
+        if not url:
+            node["_online"], node["_state"] = False, "no-url"
+            return
+        try:
+            started = time.perf_counter()
+            resp = await self._http.get(url)
+            latency = time.perf_counter() - started
+            node["_online"] = resp.status_code < 400
+            node["_state"] = f"HTTP {resp.status_code} ({latency * 1000:.0f} ms)"
+            node["_load"] = min(1.0, latency / 2.0)
+            node.pop("_error", None)
+        except Exception as exc:  # noqa: BLE001
+            error = public_error(exc)
+            # Nur beim Wechsel, und ohne Exception-Text: der kann die URL nennen.
+            if node.get("_error") != error:
+                log.warning("Healthcheck '%s' (%s) fehlgeschlagen: %s",
+                            node.get("name"), public_url(url), type(exc).__name__)
+            node["_online"], node["_state"], node["_load"] = False, error, 0.0
+            node["_error"] = error
+
+    async def _docker_loop(self) -> None:
+        await self.docker.ping()
+        await self._poll_loop(
+            "docker", self._poll_docker, "docker_seconds", 5.0, resample=DOCKER_RESAMPLE_SECONDS
+        )
+
+    async def _poll_docker(self) -> None:
+        self.container_stats = await self.docker.stats()
+
+    async def _poll_router(self) -> None:
+        if self.demo:
+            self.fritz = demo_fritz()
+            return
+        self.fritz = await self.fritz_client.fetch()
+
+    async def _broadcast_loop(self) -> None:
+        interval = poll_interval("broadcast_seconds", 2.0)
+        while True:
+            await asyncio.sleep(interval)
+            await self.broadcast()
+
+    # -- Zustand & Verteilung ------------------------------------------------
+
+    def _rebuild(self) -> None:
+        # Die Unraid-API kennt keine Metriken pro Container - die kommen von der
+        # Docker-Engine und werden hier auf den Bestand gelegt.
+        for container in self.snapshot.containers:
+            stats = self.container_stats.get(container.name)
+            if not stats:
+                continue
+            if stats.cpu_percent is not None:
+                container.cpu_percent = stats.cpu_percent
+            if stats.mem_bytes is not None:
+                container.mem_bytes = stats.mem_bytes
+            if stats.mem_percent is not None:
+                container.mem_percent = stats.mem_percent
+            container.net_rx = stats.net_rx
+            container.net_tx = stats.net_tx
+
+        links = derive_links(
+            self.snapshot.containers,
+            ignore_networks=set(get_config().get("topology", {}).get("ignore_networks") or []),
+        )
+        self.state = build_scene(
+            self.snapshot, self.external, self.traffic,
+            self.settings.orbit_mode, self.fritz, links,
+        )
+        # Nach dem Wecken keine Antwort: der Stand ist aus der Pause und darf
+        # nicht als live durchgehen.
+        if self._stale and self._fresh.is_set() and self.state.source_ok:
+            names = ", ".join(SOURCE_LABELS[name] for name in sorted(self._stale))
+            self.state.source_ok = False
+            self.state.source_error = t(self.state.lang, "source.stale", names=names)
+
+    def payload(self) -> str:
+        return self.state.model_dump_json()
+
+    async def register(self, ws: Any) -> None:
+        self._touch()
+        self.clients.add(ws)
+        await self._fresh.wait()
+        await ws.send_text(self.payload())  # sofort ein Bild, nicht erst nach 2 s
+        log.info("Client verbunden (%d aktiv)", len(self.clients))
+
+    def unregister(self, ws: Any) -> None:
+        if ws not in self.clients:
+            return
+        self.clients.discard(ws)
+        self._keep_active()
+        log.info("Client getrennt (%d aktiv)", len(self.clients))
+
+    async def broadcast(self) -> None:
+        if not self.clients or not self._fresh.is_set():
+            return
+        message = self.payload()
+        dead = []
+        for ws in list(self.clients):
+            try:
+                await ws.send_text(message)
+            except Exception:  # noqa: BLE001
+                dead.append(ws)
+        for ws in dead:
+            self.unregister(ws)

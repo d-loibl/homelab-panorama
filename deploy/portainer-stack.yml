@@ -1,0 +1,89 @@
+# Stack for Portainer (Stacks -> Add stack -> Web editor).
+#
+# Differences to docker-compose.live.yml:
+#   1. No "build:" - the web editor has no source folder. Build the image on
+#      the host first (see README); pull_policy: never stops Portainer from
+#      looking for it on Docker Hub.
+#   2. Absolute volume paths, otherwise they end up in Portainer's own stack dir.
+#
+# The docker-proxy service is identical to docker-compose.live.yml - keep both
+# in sync.
+#
+# Secrets are NOT in this file. Set them in Portainer under
+# "Environment variables" (UNRAID_API_KEY, FRITZBOX_USERNAME, FRITZBOX_PASSWORD).
+
+services:
+  docker-proxy:
+    # wollomatic/socket-proxy filters by HTTP method AND path (Go regexp,
+    # automatically anchored with ^...$). Only these GET requests reach the
+    # Docker Engine, with or without an API version prefix (/v1.47/...):
+    #   /_ping, /version, /containers/json, /containers/<id>/stats
+    # Everything else - container inspect (/containers/<id>/json shows the
+    # env incl. API keys), logs, archive, exec, images, POST/DELETE ... - is
+    # answered with 403/405. Pinned by tag + digest; bump both together.
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    container_name: homelab-orbit-docker-proxy
+    restart: unless-stopped
+    command:
+      - '-loglevel=info'
+      - '-listenip=0.0.0.0'
+      # Only the Orbit container may connect (resolved via Docker DNS).
+      - '-allowfrom=homelab-orbit'
+      - '-allowGET=(/v1\.[0-9]+)?/(_ping|version|containers/json|containers/[0-9a-f]{12,64}/stats)'
+      - '-allowhealthcheck'
+      # Docker restarts (e.g. after an Unraid update) break the socket ->
+      # stop and let the restart policy bring the proxy back.
+      - '-watchdoginterval=300'
+      - '-stoponwatchdog'
+    # The image runs as nobody (65534), which usually cannot open the socket.
+    # Default: uid 0 *without* any capabilities, read-only rootfs and
+    # no-new-privileges - enough to open the root-owned socket, nothing more.
+    # Stricter: DOCKER_PROXY_USER=65534:<gid of the socket>
+    #   (stat -c %g /var/run/docker.sock)
+    user: "${DOCKER_PROXY_USER:-0:0}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "./healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Internal network: only Orbit can reach the proxy, the proxy reaches nothing.
+    networks: [docker-proxy]
+
+  homelab-orbit:
+    image: homelab-orbit:latest
+    pull_policy: never
+    container_name: homelab-orbit
+    restart: unless-stopped
+    depends_on: [docker-proxy]
+    ports:
+      - "8800:8800"
+    networks: [default, docker-proxy]
+    volumes:
+      - /mnt/user/appdata/homelab-orbit/config.yaml:/app/config.yaml:ro
+      - /mnt/user/appdata/homelab-orbit/external-nodes.yaml:/app/external-nodes.yaml:ro
+    environment:
+      ORBIT_MODE: live
+      UNRAID_URL: http://<unraid-host>/graphql
+      UNRAID_API_KEY: ${UNRAID_API_KEY:?set in Portainer}
+      DOCKER_STATS_ENABLED: "true"
+      DOCKER_HOST: tcp://docker-proxy:2375
+      FRITZBOX_URL: http://fritz.box:49000
+      FRITZBOX_ENABLED: "true"
+      FRITZBOX_USERNAME: ${FRITZBOX_USERNAME:-}
+      FRITZBOX_PASSWORD: ${FRITZBOX_PASSWORD:-}
+      LOG_LEVEL: INFO
+    # Shows Orbit with icon and WebUI link in the Unraid Docker tab.
+    labels:
+      net.unraid.docker.managed: composeman
+      net.unraid.docker.webui: http://[IP]:[PORT:8800]/
+
+networks:
+  default: {}
+  docker-proxy:
+    internal: true

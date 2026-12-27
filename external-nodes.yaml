@@ -1,0 +1,7 @@
+# Geraete, die NICHT als Container/VM auf dem Unraid-Host laufen
+# (z. B. ein GPU-Rechner mit Ollama). Orbit prueft sie per HTTP-Healthcheck.
+external_nodes:
+  - name: "GPU Workstation"
+    type: "compute"
+    healthcheck_url: "http://gpu-box.local:11434/api/tags"
+    group: "ai"

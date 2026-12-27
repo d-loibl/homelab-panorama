@@ -1,0 +1,76 @@
+# Live mode on the Unraid host itself.
+#   cp .env.example .env   # set ORBIT_MODE=live, UNRAID_URL, UNRAID_API_KEY ...
+#   docker compose -f docker-compose.live.yml up -d --build
+#
+# Per-container CPU/RAM comes from the Docker Engine. Orbit never talks to the
+# raw socket: a filtering socket proxy allows exactly the four read-only GET
+# endpoints Orbit uses (see below). How to verify: README -> "Verify the
+# Docker socket proxy".
+services:
+  docker-proxy:
+    # wollomatic/socket-proxy filters by HTTP method AND path (Go regexp,
+    # automatically anchored with ^...$). Only these GET requests reach the
+    # Docker Engine, with or without an API version prefix (/v1.47/...):
+    #   /_ping, /version, /containers/json, /containers/<id>/stats
+    # Everything else - container inspect (/containers/<id>/json shows the
+    # env incl. API keys), logs, archive, exec, images, POST/DELETE ... - is
+    # answered with 403/405. Pinned by tag + digest; bump both together.
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    container_name: homelab-orbit-docker-proxy
+    restart: unless-stopped
+    command:
+      - '-loglevel=info'
+      - '-listenip=0.0.0.0'
+      # Only the Orbit container may connect (resolved via Docker DNS).
+      - '-allowfrom=homelab-orbit'
+      - '-allowGET=(/v1\.[0-9]+)?/(_ping|version|containers/json|containers/[0-9a-f]{12,64}/stats)'
+      - '-allowhealthcheck'
+      # Docker restarts (e.g. after an Unraid update) break the socket ->
+      # stop and let the restart policy bring the proxy back.
+      - '-watchdoginterval=300'
+      - '-stoponwatchdog'
+    # The image runs as nobody (65534), which usually cannot open the socket.
+    # Default: uid 0 *without* any capabilities, read-only rootfs and
+    # no-new-privileges - enough to open the root-owned socket, nothing more.
+    # Stricter: DOCKER_PROXY_USER=65534:<gid of the socket>
+    #   (stat -c %g /var/run/docker.sock)
+    user: "${DOCKER_PROXY_USER:-0:0}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "./healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    # Internal network: only Orbit can reach the proxy, the proxy reaches nothing.
+    networks: [docker-proxy]
+
+  homelab-orbit:
+    build: .
+    image: homelab-orbit:latest
+    container_name: homelab-orbit
+    restart: unless-stopped
+    depends_on: [docker-proxy]
+    ports:
+      # LAN only. Orbit has no authentication - do not expose it to the internet.
+      # If you change ORBIT_PORT, change the right-hand side here as well.
+      - "8800:8800"
+    env_file:
+      - .env
+    environment:
+      DOCKER_HOST: tcp://docker-proxy:2375
+    volumes:
+      # Edit structure/colors without rebuilding the image.
+      - ./config.yaml:/app/config.yaml:ro
+      - ./external-nodes.yaml:/app/external-nodes.yaml:ro
+    # default: LAN access + outbound to Unraid/router; docker-proxy: socket proxy.
+    networks: [default, docker-proxy]
+
+networks:
+  default: {}
+  docker-proxy:
+    internal: true

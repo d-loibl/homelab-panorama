@@ -1,0 +1,16 @@
+<CommunityApplications>
+  <Profile><![CDATA[
+Hi, I'm Dominik (GitHub: d-loibl). I run an Unraid server at home and like
+building small, readable self-hosted tools for my own homelab – around
+observability, energy, routing and visualization – and sharing the ones that
+might be useful to others.
+
+Homelab Orbit is my first Community Apps submission. Feedback, bug reports and
+ideas are welcome on GitHub.
+  ]]></Profile>
+  <Icon>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/icon.png</Icon>
+  <WebPage>https://github.com/d-loibl</WebPage>
+  <!-- Support thread URL eintragen, sobald ein Forum-Thread existiert:
+  <Forum>https://forums.unraid.net/topic/...</Forum>
+  -->
+</CommunityApplications>

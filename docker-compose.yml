@@ -1,0 +1,15 @@
+# Quickstart: demo mode, no homelab and no credentials needed.
+#   docker compose up --build   ->  http://localhost:8800
+# For live data see docker-compose.live.yml.
+services:
+  homelab-orbit:
+    build: .
+    image: homelab-orbit:latest
+    container_name: homelab-orbit
+    restart: unless-stopped
+    ports:
+      # LAN only. Orbit has no authentication - do not expose it to the internet.
+      - "8800:8800"
+    environment:
+      ORBIT_MODE: demo
+      ORBIT_LANGUAGE: ${ORBIT_LANGUAGE:-de}    # de | en

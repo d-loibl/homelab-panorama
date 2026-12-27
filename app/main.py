@@ -1,0 +1,144 @@
+"""FastAPI-App: liefert die statischen Frontend-Dateien aus und pusht den
+Scene State per WebSocket. Ein Prozess, ein Container."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.config import get_settings
+from app.hub import OrbitHub
+from app.i18n import normalize_lang, t
+from app.security import HostGuard, HostGuardMiddleware
+
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
+
+logging.basicConfig(
+    level=get_settings().log_level.upper(),
+    format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
+# httpx schreibt auf INFO jede URL komplett ins Log, auch Tokens darin; httpcore
+# auf DEBUG den Wert eines ungueltigen Headers (API-Key).
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
+log = logging.getLogger("orbit")
+
+hub = OrbitHub()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await hub.start()
+    try:
+        yield
+    finally:
+        await hub.stop()
+
+
+app = FastAPI(title="Homelab Orbit", lifespan=lifespan)
+
+# Schutz gegen DNS-Rebinding und Cross-Site-WebSocket-Hijacking, siehe
+# app/security.py. Gilt fuer alle Routen inkl. /ws, /api/state und /healthz.
+app.add_middleware(HostGuardMiddleware, guard=HostGuard(get_settings().orbit_allowed_hosts))
+
+
+@app.middleware("http")
+async def cache_headers(request, call_next):
+    """Eigene HTML/CSS/JS-Dateien immer per ETag neu validieren lassen.
+    Ohne Cache-Control cachen Browser heuristisch und mischen nach einem
+    Update neues HTML mit altem CSS/JS. Three.js (vendor) aendert sich
+    nicht und darf laenger im Cache bleiben."""
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/vendor/"):
+        response.headers["Cache-Control"] = "public, max-age=86400"
+    elif path == "/" or path.endswith((".html", ".js", ".css")):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@app.get("/healthz")
+async def healthz() -> JSONResponse:
+    lang = normalize_lang(get_settings().orbit_language)
+    if not hub.docker:
+        docker_stats = t(lang, "health.off")
+    elif hub.docker.available:
+        docker_stats = t(lang, "health.containers", n=len(hub.container_stats))
+    else:
+        docker_stats = t(lang, "health.unreachable", error=hub.docker.error)
+    if hub.fritz is None:
+        fritzbox = t(lang, "health.off")
+    elif hub.fritz.ok:
+        fritzbox = t(lang, "health.ok")
+    else:
+        fritzbox = t(lang, "health.error", error=hub.fritz.error)
+    return JSONResponse(
+        {
+            "status": "ok" if hub.state.source_ok else "degraded",
+            "mode": hub.state.mode,
+            "nodes": len(hub.state.nodes),
+            "edges": len(hub.state.edges),
+            "clients": len(hub.clients),
+            "lang": normalize_lang(hub.state.lang),
+            "source_error": hub.state.source_error,
+            "docker_stats": docker_stats,
+            "fritzbox": fritzbox,
+        }
+    )
+
+
+@app.get("/api/state")
+async def api_state() -> JSONResponse:
+    """Aktueller Scene State als JSON - praktisch zum Debuggen mit curl/jq.
+    Zaehlt wie ein kurzer Besuch: nach einer Pause wird erst frisch abgefragt."""
+    await hub.ensure_fresh()
+    return JSONResponse(content=hub.state.model_dump(mode="json"))
+
+
+@app.websocket("/ws")
+async def ws_endpoint(ws: WebSocket) -> None:
+    await ws.accept()
+    try:
+        await hub.register(ws)
+        while True:
+            # Wir erwarten keine Nachrichten vom Client; das hier haelt die
+            # Verbindung offen und erkennt das Schliessen.
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unregister(ws)
+
+
+def _asset_version() -> str:
+    """Kurzer Hash ueber alle eigenen Frontend-Dateien - aendert sich mit
+    jedem Update und erzwingt so frische CSS/JS-URLs im Browser."""
+    h = hashlib.sha1()
+    for f in sorted(FRONTEND.glob("**/*")):
+        if f.is_file() and "vendor" not in f.parts:
+            h.update(f.read_bytes())
+    return h.hexdigest()[:10]
+
+
+@app.get("/")
+async def index() -> HTMLResponse:
+    html = (FRONTEND / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("__V__", ASSET_VERSION))
+
+
+@app.get("/index.html")
+async def index_html() -> HTMLResponse:
+    return await index()
+
+
+ASSET_VERSION = _asset_version() if FRONTEND.exists() else "dev"
+
+if FRONTEND.exists():
+    app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")
