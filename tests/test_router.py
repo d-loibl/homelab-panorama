@@ -4,8 +4,8 @@ import asyncio
 
 import httpx
 
-from app.collectors import fritzbox
-from app.collectors.fritzbox import FritzBoxClient
+from app.collectors import router as router_module
+from app.collectors.router import RouterClient
 
 HOSTS = ("<List><Item><IPAddress>192.0.2.7</IPAddress><MACAddress>02:00:00:00:00:07</MACAddress>"
          "<Active>1</Active><HostName>phone</HostName></Item></List>")
@@ -30,10 +30,10 @@ class FakeRouter:
 def test_device_list_follows_its_own_interval(monkeypatch):
     router = FakeRouter()
     clock = [1000.0]
-    monkeypatch.setattr(fritzbox.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(router_module.time, "monotonic", lambda: clock[0])
 
     async def run():
-        client = FritzBoxClient("http://router.lan", password="x", clients_seconds=60)
+        client = RouterClient("http://router.lan", password="x", clients_seconds=60)
         client._client = httpx.AsyncClient(transport=httpx.MockTransport(router))
         for _ in range(12):  # one minute at 5 s
             snap = await client.fetch()

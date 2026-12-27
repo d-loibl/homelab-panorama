@@ -1,5 +1,5 @@
 """The socket-proxy allowlist in the compose files must match exactly what
-the Docker stats collector calls - nothing more."""
+the container stats collector calls - nothing more."""
 
 import asyncio
 import re
@@ -9,15 +9,15 @@ import httpx
 import pytest
 import yaml
 
-from app.collectors.dockerstats import DockerStatsCollector
+from app.collectors.containerstats import ContainerStatsCollector
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPOSE_FILES = [ROOT / "docker-compose.live.yml", ROOT / "deploy" / "portainer-stack.yml"]
+COMPOSE_FILES = [ROOT / "docker-compose.live.yml", ROOT / "deploy" / "stack.yml"]
 CID = "0123456789abcdef" * 4
 
 
 def _proxy(path: Path) -> dict:
-    return yaml.safe_load(path.read_text())["services"]["docker-proxy"]
+    return yaml.safe_load(path.read_text())["services"]["socket-proxy"]
 
 
 def _allow_get(path: Path) -> re.Pattern:
@@ -42,7 +42,7 @@ def test_proxy_is_hardened(compose):
     assert "/var/run/docker.sock:/var/run/docker.sock:ro" in proxy["volumes"]
     assert "ports" not in proxy
     networks = yaml.safe_load(compose.read_text())["networks"]
-    assert networks["docker-proxy"]["internal"] is True
+    assert networks["socket-proxy"]["internal"] is True
 
 
 @pytest.mark.parametrize("compose", COMPOSE_FILES, ids=lambda p: p.name)
@@ -86,9 +86,9 @@ def test_collector_only_uses_allowed_endpoints():
         })
 
     async def run():
-        collector = DockerStatsCollector("tcp://docker-proxy:2375")
+        collector = ContainerStatsCollector("tcp://socket-proxy:2375")
         collector._client = httpx.AsyncClient(
-            transport=httpx.MockTransport(handler), base_url="http://docker-proxy:2375")
+            transport=httpx.MockTransport(handler), base_url="http://socket-proxy:2375")
         assert await collector.ping()
         stats = await collector.stats()
         await collector.aclose()

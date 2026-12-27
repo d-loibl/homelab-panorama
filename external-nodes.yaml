@@ -1,4 +1,4 @@
-# Geraete, die NICHT als Container/VM auf dem Unraid-Host laufen
+# Geraete, die NICHT als Container/VM auf dem Host laufen
 # (z. B. ein GPU-Rechner mit Ollama). Orbit prueft sie per HTTP-Healthcheck.
 external_nodes:
   - name: "GPU Workstation"

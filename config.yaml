@@ -1,10 +1,10 @@
 # Struktur & Aussehen von Orbit. Enthaelt bewusst KEINE Secrets -> darf ins Git.
 
 poll:
-  unraid_seconds: 3        # Unraid GraphQL
-  docker_seconds: 5        # CPU/RAM pro Container von der Docker-Engine
-  fritzbox_seconds: 5      # WAN-Durchsatz (Geraeteliste seltener, s.u.)
-  fritzbox_clients_seconds: 60
+  host_seconds: 3        # Host GraphQL
+  containers_seconds: 5        # CPU/RAM pro Container von der Container-Engine
+  router_seconds: 5      # WAN-Durchsatz (Geraeteliste seltener, s.u.)
+  router_clients_seconds: 60
   external_seconds: 15     # Healthchecks externer Knoten
   broadcast_seconds: 2     # Push-Takt an die Browser
   # Ruhebetrieb, solange kein Browser verbunden ist. Der erste Client loest
@@ -31,14 +31,14 @@ groups:
     label: "Infrastruktur"
     label_en: "Infrastructure"
     color: "#4aa3ff"
-    match: ["nginx-proxy", "proxy-manager", "traefik", "swag", "portainer",
+    match: ["nginx-proxy", "proxy-manager", "traefik", "swag", "container-ui",
             "tailscale", "cloudflared", "heimdall", "homepage", "n8n",
             "watchtower", "browserless", "flaresolverr", "dockge"]
   monitoring:
     label: "Monitoring"
     label_en: "Monitoring"
     color: "#3ddc97"
-    match: ["grafana", "prometheus", "influx", "telegraf", "loki", "uptime",
+    match: ["dashboard", "prometheus", "influx", "telegraf", "loki", "uptime",
             "netdata", "smartctl", "victoria", "zabbix", "exporter"]
   ai:
     label: "AI"
@@ -93,14 +93,14 @@ default_group:
   label_en: "Other"
   color: "#8a94a6"
 
-fritzbox:
+router:
   # Hoechstens so viele LAN-Geraete als Knoten - sonst erschlagen 40 Handys und
   # Gluehbirnen die eigentliche Szene.
   max_clients: 25
   # Geraete, deren Name eines dieser Stichwoerter enthaelt, werden weggelassen.
-  # Die Box selbst taucht in ihrer eigenen Geraeteliste auf - die brauchen wir
-  # nicht doppelt.
-  ignore_names: ["fritz.box", "fritz.repeater", "fritz.powerline"]
+  # Der Router selbst taucht in seiner eigenen Geraeteliste auf - den brauchen
+  # wir nicht doppelt.
+  ignore_names: ["router.local", "repeater.local", "powerline.local"]
 
 layout:
   # Cluster-Zentrum einzelner Gruppen ueberschreiben. Ohne Eintrag verteilt
@@ -113,7 +113,7 @@ layout:
   # aussieht. Alles andere ordnet das Force-Layout drumherum an.
   # Koordinaten: [x, y, z], Einheit ~ Nodeabstand.
   pinned:
-    unraid: [0, 0, 0]
+    host: [0, 0, 0]
     router: [0, 54, 0]
     internet: [0, 88, 0]
 

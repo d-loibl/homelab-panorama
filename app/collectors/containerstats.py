@@ -1,12 +1,12 @@
-"""Per-Container-CPU/RAM direkt von der Docker-Engine.
+"""Per-Container-CPU/RAM direkt von der Container-Engine.
 
-Warum ueberhaupt: die Unraid-GraphQL-API liefert **keine** Live-Metriken pro
-Container. `DockerContainer` kennt nur id, names, image, state, status, ports,
-labels, networkSettings, hostConfig, mounts, created, autoStart, sizeRootFs und
-command - geprueft gegen Unraid 7.3. Ohne diese Quelle blieben alle Knoten
-gleich hell.
+Warum ueberhaupt: die GraphQL-API des Hosts liefert **keine** Live-Metriken pro
+Container. Der Container-Typ der API kennt nur id, names, image, state, status,
+ports, labels, networkSettings, hostConfig, mounts, created, autoStart,
+sizeRootFs und command - geprueft gegen aktuelle Releases. Ohne diese Quelle
+blieben alle Knoten gleich hell.
 
-Kniff bei der CPU-Berechnung: Docker rechnet den Prozentwert aus der Differenz
+Kniff bei der CPU-Berechnung: die Engine rechnet den Prozentwert aus der Differenz
 zweier Messungen. `stats?stream=false` laesst die Engine dafuer intern eine
 Sekunde warten - bei 49 Containern waere das unnoetig teuer. Deshalb holen wir
 mit `one-shot=true` nur den Momentanwert und bilden die Differenz selbst
@@ -36,7 +36,7 @@ class ContainerStats(BaseModel):
     net_tx: int | None = None
 
 
-class DockerStatsCollector:
+class ContainerStatsCollector:
     def __init__(
         self,
         host: str = "unix:///var/run/docker.sock",
@@ -47,7 +47,7 @@ class DockerStatsCollector:
         if host.startswith("unix://"):
             transport = httpx.AsyncHTTPTransport(uds=host[len("unix://"):])
             self._client = httpx.AsyncClient(
-                transport=transport, base_url="http://docker", timeout=timeout
+                transport=transport, base_url="http://engine", timeout=timeout
             )
         else:
             base = host.replace("tcp://", "http://")
@@ -69,7 +69,7 @@ class DockerStatsCollector:
             resp.raise_for_status()
             v = resp.json()
             log.info(
-                "Docker-Engine erreichbar (API %s, %s/%s)",
+                "Container-Engine erreichbar (API %s, %s/%s)",
                 v.get("ApiVersion"), v.get("Os"), v.get("Arch"),
             )
             self.available = True
@@ -77,7 +77,7 @@ class DockerStatsCollector:
         except Exception as exc:  # noqa: BLE001
             self.available = False
             self.error = public_error(exc)
-            log.warning("Docker-Socket nicht erreichbar (%s): %s", self.host, log_error(exc))
+            log.warning("Container-Socket nicht erreichbar (%s): %s", self.host, log_error(exc))
         return self.available
 
     async def stats(self) -> dict[str, ContainerStats]:
@@ -140,7 +140,7 @@ class DockerStatsCollector:
         mem = raw.get("memory_stats") or {}
         used = mem.get("usage")
         if used is not None:
-            # Docker zieht den Page-Cache ab, sonst sieht jeder Container
+            # Die Engine zieht den Page-Cache ab, sonst sieht jeder Container
             # nach deutlich mehr Verbrauch aus, als er wirklich haelt.
             inactive = (mem.get("stats") or {}).get("inactive_file", 0)
             used = max(0, used - inactive)

@@ -16,7 +16,7 @@ def test_missing_config_file_uses_bundled_default(monkeypatch, tmp_path):
     _clear_caches()
     try:
         assert "groups" in config.get_config()
-        assert config.get_config()["layout"]["pinned"]["unraid"] == [0, 0, 0]
+        assert config.get_config()["layout"]["pinned"]["host"] == [0, 0, 0]
     finally:
         monkeypatch.delenv("CONFIG_FILE")
         _clear_caches()

@@ -1,6 +1,6 @@
 """Router-Anbindung ueber TR-064 (SOAP, Port 49000).
 
-Bewusst zweistufig, weil die Box unterschiedlich streng ist:
+Bewusst zweistufig, weil Router unterschiedlich streng sind:
 
   * WAN-Durchsatz, Leitungsstatus und Uptime liegen im UPnP-IGD-Zweig
     (/igdupnp/...) und sind aus dem LAN **ohne Zugangsdaten** lesbar.
@@ -50,7 +50,7 @@ class NetClient(BaseModel):
     active: bool = False
 
 
-class FritzSnapshot(BaseModel):
+class RouterSnapshot(BaseModel):
     ok: bool = True
     error: str | None = None
     connected: bool = False
@@ -86,10 +86,10 @@ def _to_int(v: Any) -> int:
         return 0
 
 
-class FritzBoxClient:
+class RouterClient:
     def __init__(
         self,
-        url: str = "http://fritz.box:49000",
+        url: str = "http://router.local:49000",
         username: str = "",
         password: str = "",
         timeout: float = 6.0,
@@ -139,8 +139,8 @@ class FritzBoxClient:
                 out[tag] = elem.text
         return out
 
-    async def fetch(self) -> FritzSnapshot:
-        snap = FritzSnapshot()
+    async def fetch(self) -> RouterSnapshot:
+        snap = RouterSnapshot()
         try:
             addon = await self._soap(IGD_WAN_COMMON, "GetAddonInfos")
             snap.rate_up = _to_int(addon.get("NewByteSendRate"))
@@ -155,7 +155,7 @@ class FritzBoxClient:
             snap.access_type = addon.get("NewX_AVM_DE_WANAccessType", "")
         except Exception as exc:  # noqa: BLE001
             log.warning("Router nicht erreichbar: %s", log_error(exc))
-            return FritzSnapshot(ok=False, error=public_error(exc))
+            return RouterSnapshot(ok=False, error=public_error(exc))
 
         # Ab hier ist alles Kuer - einzelne Ausfaelle duerfen den Rest nicht kippen.
         try:
@@ -193,9 +193,9 @@ class FritzBoxClient:
     async def _fetch_clients(self) -> list[NetClient]:
         """Geraeteliste in einem Rutsch.
 
-        Die Box kennt schnell ueber hundert Eintraege (auch laengst verschwundene).
+        Manche Router kennen schnell ueber hundert Eintraege (auch laengst verschwundene).
         Sie einzeln per GetGenericHostEntry zu holen waere ein Request pro Geraet -
-        deshalb der Hersteller-Sonderweg: eine XML-Datei mit allen Eintraegen.
+        deshalb der Sonderweg des Herstellers: eine XML-Datei mit allen Eintraegen.
         """
         if not self._host_list_path:
             res = await self._soap(TR064_HOSTS, "X_AVM-DE_GetHostListPath", auth=True)

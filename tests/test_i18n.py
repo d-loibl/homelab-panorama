@@ -8,9 +8,9 @@ import pytest
 import yaml
 
 from app import config
-from app.collectors.fritzbox import FritzSnapshot, NetClient
+from app.collectors.router import NetClient, RouterSnapshot
 from app.i18n import LANGUAGES, normalize_lang, t
-from app.models import ContainerInfo, HostInfo, UnraidSnapshot, VmInfo
+from app.models import ContainerInfo, HostInfo, HostSnapshot, VmInfo
 from app.scene import build_scene
 
 ROOT = config.ROOT
@@ -23,8 +23,8 @@ TYPO_WORDS = (
 )
 
 
-def _snapshot() -> UnraidSnapshot:
-    return UnraidSnapshot(
+def _snapshot() -> HostSnapshot:
+    return HostSnapshot(
         ok=True,
         host=HostInfo(name="tower", cpu_percent=12.0, mem_percent=40.0,
                       disks_total=5, disks_healthy=5, array_state="STARTED"),
@@ -33,8 +33,8 @@ def _snapshot() -> UnraidSnapshot:
     )
 
 
-def _fritz() -> FritzSnapshot:
-    return FritzSnapshot(
+def _router() -> RouterSnapshot:
+    return RouterSnapshot(
         ok=True, connected=True, access_type="DSL", link_up=True,
         uptime_seconds=7200, rate_up=300_000, rate_down=1_200_000,
         max_up=500_000_000, max_down=1_000_000_000, clients_available=True,
@@ -65,7 +65,7 @@ def test_scene_defaults_to_german_with_umlauts():
     labels = {g.id: g.label for g in state.groups}
     assert labels["clients"] == "Geräte"
     assert labels["default"] == "Sonstiges"
-    host = next(n for n in state.nodes if n.id == "unraid")
+    host = next(n for n in state.nodes if n.id == "host")
     assert "Disks ok" in host.status
     vm = next(n for n in state.nodes if n.id == "v1")
     assert vm.status == "Virtuelle Maschine (win11)"
@@ -84,13 +84,13 @@ def test_scene_english_from_explicit_lang():
     vm = next(n for n in state.nodes if n.id == "v1")
     assert vm.status == "Virtual machine (win11)"
     assert vm.status_i18n["de"] == "Virtuelle Maschine (win11)"
-    host = next(n for n in state.nodes if n.id == "unraid")
+    host = next(n for n in state.nodes if n.id == "host")
     assert host.status == "Array STARTED · 5/5 disks ok"
 
 
 def test_router_texts_follow_language():
-    de = build_scene(_snapshot(), fritz=_fritz(), mode="demo", lang="de")
-    en = build_scene(_snapshot(), fritz=_fritz(), mode="demo", lang="en")
+    de = build_scene(_snapshot(), router=_router(), mode="demo", lang="de")
+    en = build_scene(_snapshot(), router=_router(), mode="demo", lang="en")
     for state, lang in ((de, "de"), (en, "en")):
         router = next(n for n in state.nodes if n.id == "router")
         assert router.ports == [t(lang, "router.clients_active_one", n=1)]

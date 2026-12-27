@@ -58,7 +58,7 @@ def test_template_config_entries_are_valid():
     assert configs
     targets = {(c.get("Type"), c.get("Target")) for c in configs}
     assert ("Port", "8800") in targets
-    assert ("Variable", "UNRAID_API_KEY") in targets
+    assert ("Variable", "HOST_API_KEY") in targets
     assert ("Variable", "ORBIT_MODE") in targets
     # Community Apps: alle neun Attribute auf jedem Config-Eintrag, Elementtext
     # leer (Werte nur in Default), keine spitzen Klammern in Beschreibungen.
@@ -83,7 +83,7 @@ def test_template_config_entries_are_valid():
         assert c.get("Mask") in ("true", "false")
 
 
-def test_template_grants_no_docker_socket_access():
+def test_template_grants_no_engine_socket_access():
     t = _template()
     assert not (t.findtext("ExtraParams") or "").strip()
     configs = {c.get("Target"): c for c in t.findall("Config")}

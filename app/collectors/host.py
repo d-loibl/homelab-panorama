@@ -1,7 +1,7 @@
-"""Unraid GraphQL-Client.
+"""Host GraphQL-Client.
 
 Besonderheit: die Query wird zur Laufzeit aus dem tatsaechlichen Schema gebaut
-(GraphQL-Introspection). Unraid benennt Felder zwischen Releases gerne um; so
+(GraphQL-Introspection). Host-APIs benennen Felder zwischen Releases gerne um; so
 faellt hoechstens ein einzelnes Feld weg statt die ganze Abfrage zu brechen.
 """
 
@@ -14,7 +14,7 @@ from typing import Any
 
 import httpx
 
-from app.models import ContainerInfo, HostInfo, UnraidSnapshot, VmInfo
+from app.models import ContainerInfo, HostInfo, HostSnapshot, VmInfo
 from app.redact import log_error, public_error
 
 log = logging.getLogger(__name__)
@@ -35,13 +35,13 @@ RETRY_MAX_SECONDS = 300.0
 # Aus `info` nur diese Zweige holen - der Rest (Displays, Devices, Versionen)
 # ist statisch und interessiert Orbit nicht.
 INFO_SUBFIELDS = {"cpu", "memory", "os", "system", "versions"}
-# NICHT `temperature`: vor Unraid-API 4.37.6 weckt das bei jedem Poll alle
-# schlafenden Festplatten (unraid/api#2017). Dasselbe gilt fuer die Abfrage
-# `disks` auf oberster Ebene (#2018). `array { disks }` ist unkritisch, das
+# NICHT `temperature`: vor API 4.37.6 weckt das bei jedem Poll alle
+# schlafenden Festplatten. Dasselbe gilt fuer die Abfrage
+# `disks` auf oberster Ebene. `array { disks }` ist unkritisch, das
 # kommt aus dem Zwischenspeicher von emhttpd.
 METRICS_SUBFIELDS = {"cpu", "memory"}
 
-# Fallback, wenn die Box keine Introspection erlaubt (Unraid 7.3 tut das nicht).
+# Fallback, wenn die Host-API keine Introspection erlaubt (manche Releases tun das nicht).
 # Jeder Block wird einzeln geprueft, damit ein unbekanntes Feld nur diesen einen
 # Block kostet und nicht die ganze Abfrage ungueltig macht. Pro Block mehrere
 # Varianten - die erste, die durchgeht, gewinnt.
@@ -67,7 +67,7 @@ FALLBACK_BLOCKS: dict[str, list[str]] = {
     ],
     "info": [
         "info { os { hostname uptime } memory { total free used } }",
-        # Unraid 7.3: info.memory gibt es nicht mehr (RAM kommt aus metrics),
+        # Manche Releases: info.memory gibt es nicht mehr (RAM kommt aus metrics),
         # uptime aber schon - ohne diese Variante fiel sie komplett weg.
         "info { os { hostname uptime } }",
         "info { os { hostname } }",
@@ -172,7 +172,7 @@ class SchemaMap:
         return " ".join(parts)
 
 
-class UnraidClient:
+class HostClient:
     def __init__(self, url: str, api_key: str, verify_tls: bool = True, timeout: float = 10.0):
         self.url = url
         # Ein Zeilenumbruch vom Kopieren macht den Header ungueltig.
@@ -208,7 +208,7 @@ class UnraidClient:
         )
         if resp.status_code == 401:
             raise PermissionError(
-                "Unraid antwortet 401 - API-Key fehlt, ist falsch oder hat zu wenig Rechte."
+                "Host antwortet 401 - API-Key fehlt, ist falsch oder hat zu wenig Rechte."
             )
         try:
             payload = resp.json()
@@ -236,19 +236,19 @@ class UnraidClient:
             schema = data["__schema"]
             self.schema = SchemaMap(schema["types"], schema["queryType"]["name"])
             self._query = self._build_query(self.schema)
-            log.info("Unraid-Schema gelesen (%d Typen)", len(self.schema.types))
+            log.info("Host-Schema gelesen (%d Typen)", len(self.schema.types))
             log.debug("Aufgebaute Query:\n%s", self._query)
             return self.schema
         except PermissionError:
             raise
         except Exception as exc:  # noqa: BLE001
             if _is_transient(exc):
-                # Unraid (noch) nicht erreichbar - das sagt nichts ueber das
+                # Host (noch) nicht erreichbar - das sagt nichts ueber das
                 # Schema. fetch() meldet den Fehler, der naechste Poll
                 # versucht die Erkennung erneut.
                 raise
             log.info("Introspection nicht moeglich (%s) - taste Felder einzeln ab "
-                     "(bei Unraid 7.x normal, kein Fehler).", exc)
+                     "(bei manchen Releases normal, kein Fehler).", exc)
             await self._discover_by_probing()
             return None
 
@@ -256,7 +256,7 @@ class UnraidClient:
         """Erste funktionierende Variante eines Blocks, None wenn keine passt.
 
         Netzwerkfehler werden durchgereicht - sie sagen nichts darueber, ob
-        die Unraid-Version den Block kennt.
+        die Host-Version den Block kennt.
         """
         for variant in FALLBACK_BLOCKS[name]:
             try:
@@ -283,13 +283,13 @@ class UnraidClient:
             raise
         except Exception as exc:  # noqa: BLE001 - nur transiente kommen hier an
             self._pending.add(name)
-            log.warning("Unraid-Block '%s' nicht pruefbar (Netzwerkfehler: %s) - "
+            log.warning("Host-Block '%s' nicht pruefbar (Netzwerkfehler: %s) - "
                         "neuer Versuch spaeter.", name, exc)
             return
         self._pending.discard(name)
         if variant is None:
             if name not in self._unsupported:
-                log.warning("Unraid-Block '%s' wird nicht unterstuetzt.", name)
+                log.warning("Host-Block '%s' wird nicht unterstuetzt.", name)
             self._unsupported.add(name)
             self._blocks.pop(name, None)
         else:
@@ -300,7 +300,7 @@ class UnraidClient:
         """Jeden Block ausprobieren und die zusammensetzen, die gehen.
 
         Kostet beim Start ein paar Requests, dafuer laeuft der Poll danach mit
-        genau den Feldern, die diese Unraid-Version kennt. Bloecke, deren Probe
+        genau den Feldern, die diese Host-Version kennt. Bloecke, deren Probe
         an einem Netzwerkfehler scheitert, gelten nicht als "nicht
         unterstuetzt", sondern werden mit Backoff erneut geprueft
         (siehe _retry_pending).
@@ -315,8 +315,8 @@ class UnraidClient:
                 # Alles am Netz gescheitert: _query bleibt None, der naechste
                 # Poll startet die Erkennung komplett neu.
                 raise ConnectionError(
-                    "Unraid nicht erreichbar - Schema-Erkennung wird wiederholt.")
-            raise RuntimeError("Kein einziger Unraid-Abfrageblock funktioniert.")
+                    "Host nicht erreichbar - Schema-Erkennung wird wiederholt.")
+            raise RuntimeError("Kein einziger Host-Abfrageblock funktioniert.")
         self._retry_delay = RETRY_MIN_SECONDS
         self._retry_at = time.monotonic() + self._retry_delay
         self._assemble_fallback_query()
@@ -327,7 +327,7 @@ class UnraidClient:
             for name in [n for n in FALLBACK_BLOCKS if n in self._pending]:
                 await self._probe_into_state(name)
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-            log.warning("Unraid nicht erreichbar, Bloecke spaeter erneut pruefen: %s", exc)
+            log.warning("Host nicht erreichbar, Bloecke spaeter erneut pruefen: %s", exc)
         if self._pending:
             self._retry_delay = min(self._retry_delay * 2, RETRY_MAX_SECONDS)
         else:
@@ -340,7 +340,7 @@ class UnraidClient:
         self._container_path = ("docker", "containers") if "docker" in self._blocks else None
         self._vm_path = ("vms", "domain") if "vms" in self._blocks else None
         self._query = "query OrbitState { " + " ".join(working) + " }"
-        log.info("Unraid-Query aus %d Bloecken zusammengesetzt%s.", len(working),
+        log.info("Host-Query aus %d Bloecken zusammengesetzt%s.", len(working),
                  f" (spaeter erneut: {', '.join(sorted(self._pending))})"
                  if self._pending else "")
         log.debug("Query:\n%s", self._query)
@@ -350,7 +350,7 @@ class UnraidClient:
     ) -> tuple[str, str, str] | None:
         """Sucht z.B. `docker { containers { ... } }` -> (root, liste, typname).
 
-        Unraid hat die Pfade zwischen Versionen mehrfach umbenannt, deshalb
+        Die Host-API hat die Pfade zwischen Versionen mehrfach umbenannt, deshalb
         probieren wir mehrere Kandidaten statt einen fest zu verdrahten.
         """
         root_fields = schema.fields(schema.query_type)
@@ -386,7 +386,7 @@ class UnraidClient:
             sel = schema.build_selection(ctype, depth=1, block=CONTAINER_BLOCKLIST)
             blocks.append(f"{root} {{ {list_field} {{ {sel} }} }}")
         else:
-            log.error("Kein Docker-Container-Feld im Unraid-Schema gefunden.")
+            log.error("Kein Container-Feld im Host-Schema gefunden.")
 
         vm_path = self._find_vm_path(schema)
         if vm_path:
@@ -395,7 +395,7 @@ class UnraidClient:
             sel = schema.build_selection(vtype, depth=0)
             blocks.append(f"{root} {{ {list_field} {{ {sel} }} }}")
         else:
-            log.info("Keine VMs im Unraid-Schema gefunden - Abschnitt wird uebersprungen.")
+            log.info("Keine VMs im Host-Schema gefunden - Abschnitt wird uebersprungen.")
 
         root_fields = schema.fields(schema.query_type)
         for root, depth, only in (
@@ -416,7 +416,7 @@ class UnraidClient:
 
     # -- Abruf ---------------------------------------------------------------
 
-    async def fetch(self) -> UnraidSnapshot:
+    async def fetch(self) -> HostSnapshot:
         try:
             if self._query is None:
                 await self.discover()
@@ -425,10 +425,10 @@ class UnraidClient:
             data = await self.execute(self._query or "")
             return self._to_snapshot(data)
         except Exception as exc:  # noqa: BLE001 - Collector darf nie sterben
-            log.warning("Unraid-Abruf fehlgeschlagen: %s", log_error(exc))
-            return UnraidSnapshot(ok=False, error=public_error(exc))
+            log.warning("Host-Abruf fehlgeschlagen: %s", log_error(exc))
+            return HostSnapshot(ok=False, error=public_error(exc))
 
-    def _to_snapshot(self, data: dict[str, Any]) -> UnraidSnapshot:
+    def _to_snapshot(self, data: dict[str, Any]) -> HostSnapshot:
         raw_containers: list[dict] = []
         if self._container_path:
             root, list_field = self._container_path
@@ -437,7 +437,7 @@ class UnraidClient:
         if self._vm_path:
             root, list_field = self._vm_path
             raw_vms = (data.get(root) or {}).get(list_field) or []
-        return UnraidSnapshot(
+        return HostSnapshot(
             host=_map_host(data),
             containers=[_map_container(c) for c in raw_containers],
             vms=[_map_vm(v) for v in raw_vms],
@@ -553,7 +553,7 @@ def _map_host(data: dict[str, Any]) -> HostInfo:
 
     disks = array.get("disks") or []
     return HostInfo(
-        name=str(_deep_get(info, "os", "hostname") or "unraid"),
+        name=str(_deep_get(info, "os", "hostname") or "host"),
         cpu_percent=cpu,
         mem_percent=mem_pct,
         mem_total_bytes=mem_total,

@@ -18,7 +18,7 @@ COPY app ./app
 COPY frontend ./frontend
 COPY config.yaml external-nodes.yaml ./
 
-# Run unprivileged. Docker metrics go through the socket proxy (TCP), so the
+# Run unprivileged. Container metrics go through the socket proxy (TCP), so the
 # container never needs access to /var/run/docker.sock.
 RUN useradd --system --uid 10001 --no-create-home orbit
 USER orbit

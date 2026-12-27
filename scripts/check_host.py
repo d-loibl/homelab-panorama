@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Phase-1-Gegenpruefung: zeigt, was die Unraid-API wirklich hergibt.
+"""Phase-1-Gegenpruefung: zeigt, was die Host-API wirklich hergibt.
 
-    uv run scripts/check_unraid.py          # Container-Tabelle
-    uv run scripts/check_unraid.py --schema # zusaetzlich Schema + gebaute Query
+    uv run scripts/check_host.py          # Container-Tabelle
+    uv run scripts/check_host.py --schema # zusaetzlich Schema + gebaute Query
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.collectors.unraid import UnraidClient
+from app.collectors.host import HostClient
 from app.config import get_settings
 
 DIM, BOLD, GREEN, RED, YELLOW, RESET = (
@@ -45,18 +45,18 @@ async def main() -> int:
     )
 
     s = get_settings()
-    print(f"{BOLD}Unraid{RESET} {s.unraid_url}")
-    if not s.unraid_api_key:
-        print(f"{RED}UNRAID_API_KEY ist leer.{RESET} .env anlegen: cp .env.example .env")
+    print(f"{BOLD}Host{RESET} {s.host_url}")
+    if not s.host_api_key:
+        print(f"{RED}HOST_API_KEY ist leer.{RESET} .env anlegen: cp .env.example .env")
         return 2
 
-    client = UnraidClient(s.unraid_url, s.unraid_api_key, s.unraid_verify_tls)
+    client = HostClient(s.host_url, s.host_api_key, s.host_verify_tls)
     try:
         try:
             schema = await client.discover()
         except PermissionError as exc:
             print(f"{RED}{exc}{RESET}")
-            print(f"{DIM}API-Key erzeugen: Unraid-Webgui -> Settings -> Management Access "
+            print(f"{DIM}API-Key erzeugen: Host-Weboberflaeche -> Settings -> Management Access "
                   f"-> API Keys{RESET}")
             return 2
         except Exception as exc:  # noqa: BLE001
@@ -64,7 +64,7 @@ async def main() -> int:
             return 2
 
         if schema is None:
-            # Unraid 7.3 erlaubt keine Introspection - dann wurde die Query
+            # Manche Releases erlauben keine Introspection - dann wurde die Query
             # durch Abtasten der einzelnen Bloecke zusammengesetzt.
             print(f"{GREEN}verbunden{RESET} - {YELLOW}ohne Introspection{RESET}, "
                   f"Query per Feldprobe zusammengesetzt\n")
@@ -80,7 +80,7 @@ async def main() -> int:
                 print(f"{BOLD}Felder von {ctype}:{RESET}")
                 for name, field in schema.fields(ctype).items():
                     kind, tname = (field.get("type", {}).get("kind"), None)
-                    from app.collectors.unraid import _unwrap
+                    from app.collectors.host import _unwrap
 
                     kind, tname = _unwrap(field["type"])
                     print(f"  {name:<22} {DIM}{kind}:{tname}{RESET}")

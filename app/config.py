@@ -19,20 +19,20 @@ class Settings(BaseSettings):
 
     orbit_mode: str = "demo"  # live | demo
 
-    unraid_url: str = "http://tower.local/graphql"
-    unraid_api_key: str = ""
-    unraid_verify_tls: bool = True
+    host_url: str = "http://host.local/graphql"
+    host_api_key: str = ""
+    host_verify_tls: bool = True
 
-    # Per-Container-Metriken: die Unraid-API liefert dafuer nichts, deshalb
-    # direkt an der Docker-Engine. unix:// wenn Orbit auf demselben Host laeuft.
+    # Per-Container-Metriken: die Host-API liefert dafuer nichts, deshalb
+    # direkt an der Container-Engine. unix:// wenn Orbit auf demselben Host laeuft.
     docker_stats_enabled: bool = True
     docker_host: str = "unix:///var/run/docker.sock"
 
-    fritzbox_url: str = "http://fritz.box:49000"
-    fritzbox_enabled: bool = True
+    router_url: str = "http://router.local:49000"
+    router_enabled: bool = True
     # Nur fuer die Geraeteliste noetig; WAN-Durchsatz geht ohne.
-    fritzbox_username: str = ""
-    fritzbox_password: str = ""
+    router_username: str = ""
+    router_password: str = ""
 
     orbit_host: str = "0.0.0.0"
     orbit_port: int = 8800

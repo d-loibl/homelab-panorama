@@ -76,7 +76,7 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     port = free_port()
     url = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "ORBIT_MODE": "demo", "FRITZBOX_ENABLED": "true",
+    env = {**os.environ, "ORBIT_MODE": "demo", "ROUTER_ENABLED": "true",
            "ORBIT_LANGUAGE": "en"}
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port), "--no-access-log"],

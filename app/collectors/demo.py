@@ -2,10 +2,10 @@
 
 Bildet ein typisches, frei erfundenes Homelab nach (gut 40 Container, 2 VMs),
 damit die Szene ohne echte APIs die richtige Dichte hat. Erzeugt dieselben Modelle wie der
-Unraid-Collector - der Rest der Pipeline weiss nicht, ob die Daten echt sind.
+Host-Collector - der Rest der Pipeline weiss nicht, ob die Daten echt sind.
 
 Wichtig: das hier ist reine Testdatenquelle. Im Live-Modus kommen Container und
-VMs vollstaendig aus der Unraid-API, diese Liste wird dann nicht angefasst.
+VMs vollstaendig aus der Host-API, diese Liste wird dann nicht angefasst.
 """
 
 from __future__ import annotations
@@ -15,15 +15,15 @@ import random
 import time
 from datetime import datetime, timedelta
 
-from app.collectors.fritzbox import FritzSnapshot, NetClient
-from app.models import ContainerInfo, HostInfo, UnraidSnapshot, VmInfo
+from app.collectors.router import NetClient, RouterSnapshot
+from app.models import ContainerInfo, HostInfo, HostSnapshot, VmInfo
 
 # (name, image, grundlast-cpu%, ram-mb, lastprofil)
 # lastprofil: steady = ruhig, bursty = Spitzen, wave = langsame Welle
 _FLEET = [
     ("adguard", "adguard/adguardhome:latest", 2.2, 220, "bursty"),
     ("nginx-proxy-manager", "jc21/nginx-proxy-manager:latest", 1.5, 190, "bursty"),
-    ("portainer", "portainer/portainer-ce:latest", 0.9, 160, "steady"),
+    ("container-ui", "example/container-ui:latest", 0.9, 160, "steady"),
     ("homepage", "ghcr.io/gethomepage/homepage:latest", 0.6, 140, "steady"),
     ("n8n", "n8nio/n8n:latest", 2.4, 480, "bursty"),
     ("watchtower", "containrrr/watchtower:latest", 0.3, 40, "steady"),
@@ -32,11 +32,11 @@ _FLEET = [
     ("crowdsec", "crowdsecurity/crowdsec:latest", 0.9, 150, "steady"),
     ("vaultwarden", "vaultwarden/server:latest", 0.6, 120, "steady"),
     ("authelia", "authelia/authelia:latest", 0.5, 90, "steady"),
-    ("grafana", "grafana/grafana:latest", 2.8, 300, "wave"),
+    ("dashboard", "example/dashboard:latest", 2.8, 300, "wave"),
     ("prometheus", "prom/prometheus:latest", 5.5, 780, "steady"),
     ("influxdb", "influxdb:2.7", 4.1, 640, "wave"),
     ("telegraf", "telegraf:latest", 1.6, 130, "steady"),
-    ("loki", "grafana/loki:latest", 2.0, 420, "wave"),
+    ("loki", "example/logs:latest", 2.0, 420, "wave"),
     ("node-exporter", "prom/node-exporter:latest", 0.4, 45, "steady"),
     ("uptime-kuma", "louislam/uptime-kuma:latest", 0.8, 160, "steady"),
     ("open-webui", "ghcr.io/open-webui/open-webui:main", 2.0, 600, "wave"),
@@ -72,7 +72,7 @@ _FLEET = [
 # Szene erkennbar sein, nicht einfach fehlen.
 _STOPPED = {"wallabag", "whisper"}
 
-_VMS = [("HomeAssistant", "started"), ("Windows11", "stopped")]
+_VMS = [("HomeAutomation", "started"), ("Workstation", "stopped")]
 
 _HOST_MEM_TOTAL = 32 * 1024**3   # 32 GiB
 _HOST_CORES = 8
@@ -92,7 +92,7 @@ def _load(profile: str, base: float, phase: float, t: float) -> float:
 
 
 class DemoCollector:
-    """Gleiche Schnittstelle wie UnraidClient.fetch()."""
+    """Gleiche Schnittstelle wie HostClient.fetch()."""
 
     def __init__(self) -> None:
         self._phase = {name: random.uniform(0, math.tau) for name, *_ in _FLEET}
@@ -101,7 +101,7 @@ class DemoCollector:
     async def aclose(self) -> None:  # Symmetrie zum echten Client
         return None
 
-    async def fetch(self) -> UnraidSnapshot:
+    async def fetch(self) -> HostSnapshot:
         t = time.time() - _START
         containers: list[ContainerInfo] = []
         cpu_sum = 0.0
@@ -153,19 +153,19 @@ class DemoCollector:
             disks_total=4,
             disks_healthy=4,
         )
-        return UnraidSnapshot(host=host, containers=containers, vms=vms)
+        return HostSnapshot(host=host, containers=containers, vms=vms)
 
 
 # Plausible Dienst-zu-Dienst-Beziehungen, simuliert, damit die Partikel etwas
 # zu tun haben. Im Live-Betrieb kommen Dienstkanten aus gemeinsamen
-# Docker-Netzen (app/topology.py); echte Gewichte aus DNS-Logs (AdGuard Home)
+# Container-Netzen (app/topology.py); echte Gewichte aus DNS-Logs (AdGuard Home)
 # stehen auf der Roadmap.
 _LINKS = [
     ("nginx-proxy-manager", "jellyfin", 0.9),
     ("nginx-proxy-manager", "nextcloud", 0.7),
     ("nginx-proxy-manager", "immich", 0.65),
     ("nginx-proxy-manager", "open-webui", 0.6),
-    ("nginx-proxy-manager", "grafana", 0.4),
+    ("nginx-proxy-manager", "dashboard", 0.4),
     ("nginx-proxy-manager", "vaultwarden", 0.3),
     ("nginx-proxy-manager", "paperless-ngx", 0.3),
     ("nginx-proxy-manager", "searxng", 0.45),
@@ -173,7 +173,7 @@ _LINKS = [
     ("nginx-proxy-manager", "stirling-pdf", 0.2),
     ("nginx-proxy-manager", "vikunja", 0.2),
     ("nginx-proxy-manager", "authelia", 0.5),
-    ("adguard", "unraid", 0.85),
+    ("adguard", "host", 0.85),
     ("crowdsec", "nginx-proxy-manager", 0.45),
     ("open-webui", "ext:GPU Workstation", 0.95),
     ("paperless-ai", "ext:GPU Workstation", 0.55),
@@ -181,19 +181,19 @@ _LINKS = [
     ("paperless-ngx", "tika", 0.45),
     ("paperless-ngx", "paperless-redis", 0.5),
     ("open-webui", "whisper", 0.3),
-    ("grafana", "prometheus", 0.7),
-    ("grafana", "influxdb", 0.5),
-    ("grafana", "loki", 0.45),
+    ("dashboard", "prometheus", 0.7),
+    ("dashboard", "influxdb", 0.5),
+    ("dashboard", "loki", 0.45),
     ("telegraf", "influxdb", 0.6),
     ("prometheus", "node-exporter", 0.35),
-    ("prometheus", "unraid", 0.4),
+    ("prometheus", "host", 0.4),
     ("uptime-kuma", "nginx-proxy-manager", 0.3),
     ("immich", "immich-postgres", 0.7),
     ("immich", "immich-valkey", 0.5),
-    ("immich", "unraid", 0.6),
+    ("immich", "host", 0.6),
     ("nextcloud", "nextcloud-db", 0.6),
     ("nextcloud", "redis", 0.4),
-    ("nextcloud", "unraid", 0.5),
+    ("nextcloud", "host", 0.5),
     ("vikunja", "postgres", 0.35),
     ("changedetection", "browserless", 0.55),
     ("searxng", "flaresolverr", 0.4),
@@ -204,16 +204,16 @@ _LINKS = [
     ("radarr", "prowlarr", 0.4),
     ("sonarr", "qbittorrent", 0.5),
     ("radarr", "qbittorrent", 0.5),
-    ("jellyfin", "unraid", 0.9),
-    ("navidrome", "unraid", 0.3),
-    ("syncthing", "unraid", 0.45),
-    ("vm-homeassistant", "influxdb", 0.45),
-    ("vm-homeassistant", "adguard", 0.3),
-    ("vm-homeassistant", "unraid", 0.4),
+    ("jellyfin", "host", 0.9),
+    ("navidrome", "host", 0.3),
+    ("syncthing", "host", 0.45),
+    ("vm-homeautomation", "influxdb", 0.45),
+    ("vm-homeautomation", "adguard", 0.3),
+    ("vm-homeautomation", "host", 0.4),
 ]
 
 
-def demo_traffic(snapshot: UnraidSnapshot) -> dict[tuple[str, str], float]:
+def demo_traffic(snapshot: HostSnapshot) -> dict[tuple[str, str], float]:
     """Kantengewichte 0..1, schwankend - erzeugt sichtbare Bewegung."""
     by_name = {c.name: c for c in snapshot.containers}
     running = {c.name for c in snapshot.containers if c.running}
@@ -221,7 +221,7 @@ def demo_traffic(snapshot: UnraidSnapshot) -> dict[tuple[str, str], float]:
     t = time.time() - _START
 
     def resolve(key: str) -> str | None:
-        if key == "unraid" or key.startswith("ext:"):
+        if key == "host" or key.startswith("ext:"):
             return key          # Host bzw. externer Knoten
         if key.startswith("vm-"):
             return key if key in vm_ids else None
@@ -248,12 +248,12 @@ _DEMO_CLIENTS = [
 ]
 
 
-def demo_fritz() -> FritzSnapshot:
+def demo_router() -> RouterSnapshot:
     """Nachbildung einer 300/150-Mbit-Glasfaserleitung mit realistischem
     Alltagsdurchsatz - meist ein paar hundert KB/s, gelegentlich ein Schwall."""
     t = time.time() - _START
     burst = max(0.0, math.sin(t / 31) ** 7) * 9_000_000
-    return FritzSnapshot(
+    return RouterSnapshot(
         connected=True,
         link_up=True,
         access_type="Fiber",

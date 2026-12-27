@@ -6,7 +6,7 @@ import os
 os.environ["ORBIT_MODE"] = "demo"
 
 from app.collectors.demo import DemoCollector, demo_traffic  # noqa: E402
-from app.models import ContainerInfo, HostInfo, UnraidSnapshot  # noqa: E402
+from app.models import ContainerInfo, HostInfo, HostSnapshot  # noqa: E402
 from app.scene import build_scene  # noqa: E402
 from app.topology import Link  # noqa: E402
 
@@ -33,7 +33,7 @@ def test_demo_nodes_count_traffic_edges_as_connections():
 
 
 def test_link_and_traffic_between_same_pair_count_once():
-    snapshot = UnraidSnapshot(
+    snapshot = HostSnapshot(
         host=HostInfo(name="tower"),
         containers=[
             ContainerInfo(id="a", name="app", state="running"),

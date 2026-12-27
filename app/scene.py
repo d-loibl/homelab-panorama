@@ -13,14 +13,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.collectors.fritzbox import FritzSnapshot
+from app.collectors.router import RouterSnapshot
 from app.config import get_config, get_settings
 from app.i18n import both, normalize_lang
-from app.models import HostInfo, UnraidSnapshot
+from app.models import HostInfo, HostSnapshot
 from app.redact import public_url
 from app.topology import Link
 
-HOST_ID = "unraid"
+HOST_ID = "host"
 ROUTER_ID = "router"
 INTERNET_ID = "internet"
 
@@ -130,11 +130,11 @@ def _anchors(group_ids: list[str], overrides: dict[str, Any] | None = None) -> d
 
 
 def build_scene(
-    snapshot: UnraidSnapshot,
+    snapshot: HostSnapshot,
     external: Iterable[dict[str, Any]] = (),
     traffic: dict[tuple[str, str], float] | None = None,
     mode: str = "demo",
-    fritz: FritzSnapshot | None = None,
+    router: RouterSnapshot | None = None,
     links: list[Link] | None = None,
     lang: str | None = None,
 ) -> SceneState:
@@ -155,7 +155,7 @@ def build_scene(
 
     host_node = SceneNode(
         id=HOST_ID,
-        label=snapshot.host.name or "unraid",
+        label=snapshot.host.name or "host",
         kind="host",
         group="infra" if "infra" in groups_cfg else "default",
         state=snapshot.host.array_state or "unknown",
@@ -272,9 +272,9 @@ def build_scene(
             )
         )
 
-    if fritz and fritz.ok:
-        nodes.extend(_network_nodes(fritz, groups_cfg, pinned, lang))
-        edges.extend(_network_edges(fritz, nodes))
+    if router and router.ok:
+        nodes.extend(_network_nodes(router, groups_cfg, pinned, lang))
+        edges.extend(_network_edges(router, nodes))
 
     known = {n.id for n in nodes}
     for (src, dst), weight in (traffic or {}).items():
@@ -365,13 +365,13 @@ def _fmt_rate(bytes_per_second: int) -> str:
 
 
 def _network_nodes(
-    fritz: FritzSnapshot,
+    router: RouterSnapshot,
     groups_cfg: dict[str, Any],
     pinned: dict[str, list[float]],
     lang: str = "de",
 ) -> list[SceneNode]:
     gid = "net" if "net" in groups_cfg else "default"
-    up_h = fritz.uptime_seconds // 3600
+    up_h = router.uptime_seconds // 3600
 
     def with_status(node: SceneNode, variants: dict[str, str]) -> SceneNode:
         # Bewusst innerhalb dieser Funktion genutzt, damit _network_nodes auch
@@ -387,17 +387,17 @@ def _network_nodes(
                 label="Internet",
                 kind="internet",
                 group=gid,
-                state="connected" if fritz.connected else "disconnected",
-                online=fritz.connected,
-                load=max(fritz.load_up, fritz.load_down),
-                traffic=max(_wan_weight(fritz.rate_up), _wan_weight(fritz.rate_down)),
+                state="connected" if router.connected else "disconnected",
+                online=router.connected,
+                load=max(router.load_up, router.load_down),
+                traffic=max(_wan_weight(router.rate_up), _wan_weight(router.rate_down)),
                 pin=pinned.get(INTERNET_ID),
             ),
             both(
                 "wan.status",
-                access=fritz.access_type or "WAN",
-                down=round(fritz.max_down / 1e6),
-                up=round(fritz.max_up / 1e6),
+                access=router.access_type or "WAN",
+                down=round(router.max_down / 1e6),
+                up=round(router.max_up / 1e6),
                 hours=up_h,
             ),
         ),
@@ -407,28 +407,28 @@ def _network_nodes(
                 label="Router",
                 kind="router",
                 group=gid,
-                state="up" if fritz.link_up else "down",
-                online=fritz.link_up,
-                load=max(fritz.load_up, fritz.load_down),
-                traffic=max(_wan_weight(fritz.rate_up), _wan_weight(fritz.rate_down)),
+                state="up" if router.link_up else "down",
+                online=router.link_up,
+                load=max(router.load_up, router.load_down),
+                traffic=max(_wan_weight(router.rate_up), _wan_weight(router.rate_down)),
                 pin=pinned.get(ROUTER_ID),
             ),
             both(
                 "router.rates",
-                down=_fmt_rate(fritz.rate_down),
-                up=_fmt_rate(fritz.rate_up),
+                down=_fmt_rate(router.rate_down),
+                up=_fmt_rate(router.rate_up),
             ),
         ),
     ]
-    if fritz.clients_available:
-        key = "router.clients_active_one" if len(fritz.clients) == 1 \
+    if router.clients_available:
+        key = "router.clients_active_one" if len(router.clients) == 1 \
             else "router.clients_active_many"
-        nodes[1].ports = [both(key, n=len(fritz.clients))[lang]]
+        nodes[1].ports = [both(key, n=len(router.clients))[lang]]
 
     # Geraete, die wir schon als Container/Host/VM kennen, tauchen nicht doppelt
     # auf - sie bekommen stattdessen nur eine Kante zum Router.
     client_gid = "clients" if "clients" in groups_cfg else gid
-    for client in fritz.clients:
+    for client in router.clients:
         nodes.append(
             SceneNode(
                 id=f"net:{client.mac or client.ip or client.name}",
@@ -445,10 +445,10 @@ def _network_nodes(
     return nodes
 
 
-def _network_edges(fritz: FritzSnapshot, nodes: list[SceneNode]) -> list[SceneEdge]:
+def _network_edges(router: RouterSnapshot, nodes: list[SceneNode]) -> list[SceneEdge]:
     """Internet -> Router -> Host/Geraete. Das Gewicht der WAN-Kante ist der
     tatsaechliche Durchsatz, deshalb pulsiert sie sichtbar mit."""
-    wan = max(_wan_weight(fritz.rate_up), _wan_weight(fritz.rate_down))
+    wan = max(_wan_weight(router.rate_up), _wan_weight(router.rate_down))
     edges = [
         SceneEdge(source=INTERNET_ID, target=ROUTER_ID, kind="traffic", weight=max(0.05, wan)),
         SceneEdge(source=ROUTER_ID, target=HOST_ID, kind="host", weight=0.22),

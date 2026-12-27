@@ -30,7 +30,7 @@ def test_default_hosts_allowed(host):
 
 @pytest.mark.parametrize(
     "host",
-    ["evil.example", "evil.example:8800", "orbit.example.com", "fritz.box",
+    ["evil.example", "evil.example:8800", "orbit.example.com", "router.box",
      "tower.local.evil.example", "localhost.evil.example", ""],
 )
 def test_foreign_hosts_rejected(host):
