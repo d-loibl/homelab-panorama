@@ -53,7 +53,7 @@ app.add_middleware(HostGuardMiddleware, guard=HostGuard(get_settings().orbit_all
 async def cache_headers(request, call_next):
     """Eigene HTML/CSS/JS-Dateien immer per ETag neu validieren lassen.
     Ohne Cache-Control cachen Browser heuristisch und mischen nach einem
-    Update neues HTML mit altem CSS/JS. Three.js (vendor) aendert sich
+    Update neues HTML mit altem CSS/JS. Die 3D-Engine (vendor) aendert sich
     nicht und darf laenger im Cache bleiben."""
     response = await call_next(request)
     path = request.url.path
@@ -67,18 +67,18 @@ async def cache_headers(request, call_next):
 @app.get("/healthz")
 async def healthz() -> JSONResponse:
     lang = normalize_lang(get_settings().orbit_language)
-    if not hub.docker:
-        docker_stats = t(lang, "health.off")
-    elif hub.docker.available:
-        docker_stats = t(lang, "health.containers", n=len(hub.container_stats))
+    if not hub.stats_collector:
+        container_stats = t(lang, "health.off")
+    elif hub.stats_collector.available:
+        container_stats = t(lang, "health.containers", n=len(hub.container_stats))
     else:
-        docker_stats = t(lang, "health.unreachable", error=hub.docker.error)
-    if hub.fritz is None:
-        fritzbox = t(lang, "health.off")
-    elif hub.fritz.ok:
-        fritzbox = t(lang, "health.ok")
+        container_stats = t(lang, "health.unreachable", error=hub.stats_collector.error)
+    if hub.router is None:
+        router_status = t(lang, "health.off")
+    elif hub.router.ok:
+        router_status = t(lang, "health.ok")
     else:
-        fritzbox = t(lang, "health.error", error=hub.fritz.error)
+        router_status = t(lang, "health.error", error=hub.router.error)
     return JSONResponse(
         {
             "status": "ok" if hub.state.source_ok else "degraded",
@@ -88,8 +88,8 @@ async def healthz() -> JSONResponse:
             "clients": len(hub.clients),
             "lang": normalize_lang(hub.state.lang),
             "source_error": hub.state.source_error,
-            "docker_stats": docker_stats,
-            "fritzbox": fritzbox,
+            "container_stats": container_stats,
+            "router": router_status,
         }
     )
 

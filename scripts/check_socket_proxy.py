@@ -1,4 +1,4 @@
-"""Check that the Docker socket proxy only lets Orbit's read-only calls through.
+"""Check that the container-engine socket proxy only lets Orbit's read-only calls through.
 
 Runs with the Python standard library only, so it can be piped into the
 running Orbit container (the only client the proxy accepts):
@@ -6,7 +6,7 @@ running Orbit container (the only client the proxy accepts):
     docker exec -i homelab-orbit python - < scripts/check_socket_proxy.py
 
 Optional first argument: proxy URL (default: $DOCKER_HOST or
-tcp://docker-proxy:2375). Exit code 0 = everything as expected.
+tcp://socket-proxy:2375). Exit code 0 = everything as expected.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def request(base: str, method: str, path: str) -> int:
 
 def main() -> int:
     target = sys.argv[1] if len(sys.argv) > 1 else os.environ.get(
-        "DOCKER_HOST", "tcp://docker-proxy:2375")
+        "DOCKER_HOST", "tcp://socket-proxy:2375")
     base = target.replace("tcp://", "http://").rstrip("/")
 
     with urllib.request.urlopen(base + "/containers/json", timeout=10) as resp:

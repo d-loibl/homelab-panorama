@@ -1,6 +1,6 @@
 """`python -m app` - startet Uvicorn mit ORBIT_HOST/ORBIT_PORT aus der Umgebung.
 
-So nutzt das Docker-Image dieselben Einstellungen wie ein lokaler Start, statt
+So nutzt das Container-Image dieselben Einstellungen wie ein lokaler Start, statt
 Host und Port im Dockerfile fest zu verdrahten.
 """
 

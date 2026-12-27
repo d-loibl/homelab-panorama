@@ -1,4 +1,4 @@
-"""Domaenenmodelle. Bewusst tolerant: die Unraid-API liefert je nach Version
+"""Domaenenmodelle. Bewusst tolerant: die Host-API liefert je nach Version
 unterschiedlich viele Felder, fehlende Werte bleiben None statt zu crashen."""
 
 from __future__ import annotations
@@ -13,17 +13,17 @@ class ContainerInfo(BaseModel):
     name: str
     image: str = ""
     state: str = "unknown"          # running | exited | paused | ...
-    status: str = ""                # Freitext der Docker-API ("Up 3 days")
+    status: str = ""                # Freitext der Container-Engine ("Up 3 days")
     autostart: bool | None = None
     created: datetime | None = None
     cpu_percent: float | None = None
     mem_percent: float | None = None
     mem_bytes: int | None = None
     ports: list[str] = Field(default_factory=list)
-    # Rohmaterial fuer die Topologie: Docker-Netzwerke und Compose-Labels.
+    # Rohmaterial fuer die Topologie: Container-Netzwerke und Compose-Labels.
     networks: list[str] = Field(default_factory=list)
     labels: dict[str, str] = Field(default_factory=dict)
-    net_rx: int | None = None      # Bytes/s, von der Docker-Engine
+    net_rx: int | None = None      # Bytes/s, von der Container-Engine
     net_tx: int | None = None
 
     @property
@@ -32,7 +32,7 @@ class ContainerInfo(BaseModel):
 
 
 class VmInfo(BaseModel):
-    """Unraid-VM. Die API liefert hier deutlich weniger als bei Containern -
+    """Host-VM. Die API liefert hier deutlich weniger als bei Containern -
     im Wesentlichen Name und Zustand, keine Live-Metriken."""
 
     id: str
@@ -46,7 +46,7 @@ class VmInfo(BaseModel):
 
 
 class HostInfo(BaseModel):
-    name: str = "unraid"
+    name: str = "host"
     cpu_percent: float | None = None
     mem_percent: float | None = None
     mem_total_bytes: int | None = None
@@ -56,8 +56,8 @@ class HostInfo(BaseModel):
     disks_healthy: int | None = None
 
 
-class UnraidSnapshot(BaseModel):
-    """Ein Abzug der Unraid-API zu einem Zeitpunkt."""
+class HostSnapshot(BaseModel):
+    """Ein Abzug der Host-API zu einem Zeitpunkt."""
 
     ts: datetime = Field(default_factory=datetime.now)
     host: HostInfo = Field(default_factory=HostInfo)

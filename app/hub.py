@@ -24,13 +24,13 @@ from typing import Any
 
 import httpx
 
-from app.collectors.demo import DemoCollector, demo_fritz, demo_traffic
-from app.collectors.dockerstats import ContainerStats, DockerStatsCollector
-from app.collectors.fritzbox import FritzBoxClient, FritzSnapshot
-from app.collectors.unraid import UnraidClient
+from app.collectors.containerstats import ContainerStats, ContainerStatsCollector
+from app.collectors.demo import DemoCollector, demo_router, demo_traffic
+from app.collectors.host import HostClient
+from app.collectors.router import RouterClient, RouterSnapshot
 from app.config import get_config, get_external_nodes, get_settings, poll_interval
 from app.i18n import normalize_lang, t
-from app.models import UnraidSnapshot
+from app.models import HostSnapshot
 from app.redact import public_error, public_url
 from app.scene import SceneState, build_scene
 from app.topology import derive_links
@@ -41,9 +41,9 @@ log = logging.getLogger(__name__)
 REFRESH_TIMEOUT_SECONDS = 3.0
 # Container-CPU und -Netz sind Differenzen zweier Abrufe. Der erste nach einer
 # Pause mittelt ueber die ganze Pause, deshalb folgt der zweite sofort danach.
-DOCKER_RESAMPLE_SECONDS = 1.0
+STATS_RESAMPLE_SECONDS = 1.0
 
-SOURCE_LABELS = {"unraid": "Unraid", "docker": "Docker", "router": "Router"}
+SOURCE_LABELS = {"host": "Host", "containers": "Container", "router": "Router"}
 
 
 class OrbitHub:
@@ -53,33 +53,33 @@ class OrbitHub:
         self.collector: Any = (
             DemoCollector()
             if self.demo
-            else UnraidClient(
-                self.settings.unraid_url,
-                self.settings.unraid_api_key,
-                self.settings.unraid_verify_tls,
+            else HostClient(
+                self.settings.host_url,
+                self.settings.host_api_key,
+                self.settings.host_verify_tls,
             )
         )
-        self.snapshot = UnraidSnapshot(
+        self.snapshot = HostSnapshot(
             ok=False, error=t(normalize_lang(self.settings.orbit_language), "source.no_fetch")
         )
-        self.fritz: FritzSnapshot | None = None
+        self.router: RouterSnapshot | None = None
         self.container_stats: dict[str, ContainerStats] = {}
-        self.docker: DockerStatsCollector | None = (
+        self.stats_collector: ContainerStatsCollector | None = (
             None
             if self.demo or not self.settings.docker_stats_enabled
-            else DockerStatsCollector(self.settings.docker_host)
+            else ContainerStatsCollector(self.settings.docker_host)
         )
-        cfg_fritz = get_config().get("fritzbox") or {}
-        self.fritz_client: FritzBoxClient | None = (
+        cfg_router = get_config().get("router") or {}
+        self.router_client: RouterClient | None = (
             None
-            if self.demo or not self.settings.fritzbox_enabled
-            else FritzBoxClient(
-                self.settings.fritzbox_url,
-                self.settings.fritzbox_username,
-                self.settings.fritzbox_password,
-                max_clients=int(cfg_fritz.get("max_clients", 25)),
-                ignore_names=list(cfg_fritz.get("ignore_names") or []),
-                clients_seconds=poll_interval("fritzbox_clients_seconds", 60.0),
+            if self.demo or not self.settings.router_enabled
+            else RouterClient(
+                self.settings.router_url,
+                self.settings.router_username,
+                self.settings.router_password,
+                max_clients=int(cfg_router.get("max_clients", 25)),
+                ignore_names=list(cfg_router.get("ignore_names") or []),
+                clients_seconds=poll_interval("router_clients_seconds", 60.0),
             )
         )
         self.traffic: dict[tuple[str, str], float] = {}
@@ -108,14 +108,14 @@ class OrbitHub:
         self._wake, self._fresh = asyncio.Event(), asyncio.Event()
         self._wake_sources()
         loops = {
-            "unraid": self._poll_loop("unraid", self._poll_unraid, "unraid_seconds", 3.0),
+            "host": self._poll_loop("host", self._poll_host, "host_seconds", 3.0),
             "external": self._poll_loop("external", self._poll_external, "external_seconds", 15.0),
             "broadcast": self._broadcast_loop(),
         }
-        if self.docker:
-            loops["docker"] = self._docker_loop()
-        if self.demo or self.fritz_client:
-            loops["router"] = self._poll_loop("router", self._poll_router, "fritzbox_seconds", 5.0)
+        if self.stats_collector:
+            loops["containers"] = self._stats_loop()
+        if self.demo or self.router_client:
+            loops["router"] = self._poll_loop("router", self._poll_router, "router_seconds", 5.0)
         self._tasks = [asyncio.create_task(loop, name=name) for name, loop in loops.items()]
 
     async def stop(self) -> None:
@@ -130,7 +130,7 @@ class OrbitHub:
         await self._http.aclose()
         with contextlib.suppress(Exception):
             await self.collector.aclose()
-        for client in (self.fritz_client, self.docker):
+        for client in (self.router_client, self.stats_collector):
             if client:
                 with contextlib.suppress(Exception):
                     await client.aclose()
@@ -150,10 +150,10 @@ class OrbitHub:
         """Alle Quellen sofort abfragen und das erste Bild so lange zurueckhalten."""
         # Quellen, die schon vorher nicht antworteten, zeigen nichts Altes an -
         # auf deren Timeout muss niemand warten.
-        self._stale = {"unraid"}
-        if self.docker and self.docker.available:
-            self._stale.add("docker")
-        if self.fritz and self.fritz.ok:
+        self._stale = {"host"}
+        if self.stats_collector and self.stats_collector.available:
+            self._stale.add("containers")
+        if self.router and self.router.ok:
             self._stale.add("router")
         # Externe Knoten warten nicht mit (eine ausgeschaltete Kiste kostet den
         # vollen Timeout), gelten aber bis zur naechsten Antwort als unbekannt.
@@ -219,7 +219,7 @@ class OrbitHub:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(wake.wait(), delay)
 
-    async def _poll_unraid(self) -> None:
+    async def _poll_host(self) -> None:
         self.snapshot = await self.collector.fetch()
         if self.demo:
             self.traffic = demo_traffic(self.snapshot)
@@ -257,20 +257,20 @@ class OrbitHub:
             node["_online"], node["_state"], node["_load"] = False, error, 0.0
             node["_error"] = error
 
-    async def _docker_loop(self) -> None:
-        await self.docker.ping()
+    async def _stats_loop(self) -> None:
+        await self.stats_collector.ping()
         await self._poll_loop(
-            "docker", self._poll_docker, "docker_seconds", 5.0, resample=DOCKER_RESAMPLE_SECONDS
+            "containers", self._poll_stats, "containers_seconds", 5.0, resample=STATS_RESAMPLE_SECONDS
         )
 
-    async def _poll_docker(self) -> None:
-        self.container_stats = await self.docker.stats()
+    async def _poll_stats(self) -> None:
+        self.container_stats = await self.stats_collector.stats()
 
     async def _poll_router(self) -> None:
         if self.demo:
-            self.fritz = demo_fritz()
+            self.router = demo_router()
             return
-        self.fritz = await self.fritz_client.fetch()
+        self.router = await self.router_client.fetch()
 
     async def _broadcast_loop(self) -> None:
         interval = poll_interval("broadcast_seconds", 2.0)
@@ -281,8 +281,8 @@ class OrbitHub:
     # -- Zustand & Verteilung ------------------------------------------------
 
     def _rebuild(self) -> None:
-        # Die Unraid-API kennt keine Metriken pro Container - die kommen von der
-        # Docker-Engine und werden hier auf den Bestand gelegt.
+        # Die Host-API kennt keine Metriken pro Container - die kommen von der
+        # Container-Engine und werden hier auf den Bestand gelegt.
         for container in self.snapshot.containers:
             stats = self.container_stats.get(container.name)
             if not stats:
@@ -302,7 +302,7 @@ class OrbitHub:
         )
         self.state = build_scene(
             self.snapshot, self.external, self.traffic,
-            self.settings.orbit_mode, self.fritz, links,
+            self.settings.orbit_mode, self.router, links,
         )
         # Nach dem Wecken keine Antwort: der Stand ist aus der Pause und darf
         # nicht als live durchgehen.

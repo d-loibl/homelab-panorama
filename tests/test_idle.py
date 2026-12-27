@@ -16,10 +16,10 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from app import hub as hub_module  # noqa: E402
 from app import main  # noqa: E402
-from app.collectors.dockerstats import ContainerStats  # noqa: E402
-from app.collectors.fritzbox import FritzSnapshot  # noqa: E402
+from app.collectors.containerstats import ContainerStats  # noqa: E402
+from app.collectors.router import RouterSnapshot  # noqa: E402
 from app.hub import OrbitHub  # noqa: E402
-from app.models import ContainerInfo, HostInfo, UnraidSnapshot  # noqa: E402
+from app.models import ContainerInfo, HostInfo, HostSnapshot  # noqa: E402
 
 
 class VirtualClockLoop(asyncio.SelectorEventLoop):
@@ -99,9 +99,9 @@ class FakeSocket:
         return "ping"
 
 
-def _unraid(n: int) -> UnraidSnapshot:
+def _host_snapshot(n: int) -> HostSnapshot:
     # The host name carries the poll number: shows how old a state is.
-    return UnraidSnapshot(
+    return HostSnapshot(
         host=HostInfo(name=f"poll-{n}"),
         containers=[ContainerInfo(id="c1", name="web", state="running")],
     )
@@ -117,9 +117,9 @@ def make_hub(monkeypatch):
         monkeypatch.setattr(hub_module, "poll_interval", lambda key, default: poll.get(key, default))
         hub = OrbitHub()
         hub.demo = False
-        hub.collector = Source(_unraid)
-        hub.docker = Source(lambda n: {"web": ContainerStats(cpu_percent=float(n))})
-        hub.fritz_client = Source(lambda n: FritzSnapshot(connected=True))
+        hub.collector = Source(_host_snapshot)
+        hub.stats_collector = Source(lambda n: {"web": ContainerStats(cpu_percent=float(n))})
+        hub.router_client = Source(lambda n: RouterSnapshot(connected=True))
         hub.external = [{"name": "box", "healthcheck_url": "http://box.lan/"}]
         hub.external_calls = []
 
@@ -134,8 +134,8 @@ def make_hub(monkeypatch):
 
 
 def _all_calls(hub: OrbitHub) -> dict[str, list[float]]:
-    return {"unraid": hub.collector.calls, "docker": hub.docker.calls,
-            "router": hub.fritz_client.calls, "external": hub.external_calls}
+    return {"host": hub.collector.calls, "containers": hub.stats_collector.calls,
+            "router": hub.router_client.calls, "external": hub.external_calls}
 
 
 # --- Without clients ----------------------------------------------------------
@@ -256,7 +256,7 @@ def test_connect_during_an_idle_poll_fetches_again(make_hub):
 
 
 def test_container_cpu_is_sampled_twice_after_a_pause(make_hub):
-    # Docker CPU is a difference between two polls. The first one after a pause
+    # Container CPU is a difference between two polls. The first one after a pause
     # averages over the whole pause, so the second follows after a second.
     async def scenario():
         hub = make_hub()
@@ -264,7 +264,7 @@ def test_container_cpu_is_sampled_twice_after_a_pause(make_hub):
         await asyncio.sleep(1000.5)
         await hub.register(FakeSocket())
         await asyncio.sleep(12)
-        assert hub.docker.since(1000.5) == [1000.5, 1001.5, 1006.5, 1011.5]
+        assert hub.stats_collector.since(1000.5) == [1000.5, 1001.5, 1006.5, 1011.5]
         await hub.stop()
 
     run(scenario())
@@ -298,7 +298,7 @@ def test_slow_source_delays_the_first_image_only_briefly_and_is_flagged(make_hub
         sent_at, state = ws.messages[0]
         assert sent_at == 1000 + hub_module.REFRESH_TIMEOUT_SECONDS
         assert not state["source_ok"]  # old data must not look live
-        assert "Unraid" in state["source_error"]
+        assert "Host" in state["source_error"]
         await asyncio.sleep(8)
         assert ws.messages[-1][1]["source_ok"]
         assert ws.messages[-1][1]["source_error"] is None
@@ -312,11 +312,11 @@ def test_broken_source_is_flagged_and_recovers(make_hub):
         hub = make_hub()
         await hub.start()
         await asyncio.sleep(1000)
-        hub.docker.fail = True
+        hub.stats_collector.fail = True
         ws = FakeSocket()
         await hub.register(ws)
-        assert "Docker" in ws.messages[0][1]["source_error"]
-        hub.docker.fail = False
+        assert "Container" in ws.messages[0][1]["source_error"]
+        hub.stats_collector.fail = False
         await asyncio.sleep(10)
         assert ws.messages[-1][1]["source_ok"]
         await hub.stop()
@@ -327,10 +327,10 @@ def test_broken_source_is_flagged_and_recovers(make_hub):
 def test_source_that_was_down_before_does_not_delay_the_first_image(make_hub):
     async def scenario():
         hub = make_hub()
-        hub.fritz_client.make = lambda n: FritzSnapshot(ok=False, error="no router")
+        hub.router_client.make = lambda n: RouterSnapshot(ok=False, error="no router")
         await hub.start()
         await asyncio.sleep(1000)
-        hub.fritz_client.delay = 6.0  # runs into its timeout
+        hub.router_client.delay = 6.0  # runs into its timeout
         ws = FakeSocket()
         await hub.register(ws)
         assert ws.messages[0][0] == 1000
@@ -470,7 +470,7 @@ def test_shutdown_is_clean_while_paused(make_hub):
         await hub.stop()
         assert now() == 1000
         assert all(task.done() for task in hub._tasks)
-        assert hub.collector.closed and hub.docker.closed and hub.fritz_client.closed
+        assert hub.collector.closed and hub.stats_collector.closed and hub.router_client.closed
 
     run(scenario())
 

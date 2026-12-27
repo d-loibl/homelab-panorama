@@ -8,13 +8,13 @@
   <Icon>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8800]/</WebUI>
   <Overview><![CDATA[
-Walkable 3D digital twin of your homelab: internet uplink, router, Unraid host and every Docker container as nodes that glow with real CPU/RAM load, with particle flows along service edges.
+Walkable 3D digital twin of your homelab: internet uplink, router, host and every container as nodes that glow with real CPU/RAM load, with particle flows along service edges.
 
-- Host, containers and VMs from the Unraid GraphQL API (read-only API key)
-- Optional per-container CPU/RAM from the Docker Engine through a filtering socket proxy (off by default, see the README)
-- WAN throughput and optional LAN device list from a TR-064 capable router (e.g. FRITZ!Box)
+- Host, containers and VMs from the host GraphQL API (read-only API key)
+- Optional per-container CPU/RAM from the container engine through a filtering socket proxy (off by default, see the README)
+- WAN throughput and optional LAN device list from a TR-064 capable router
 
-No authentication: LAN or VPN only, do not expose it to the internet. Set UNRAID_URL to the IP of this server (e.g. http://192.168.1.10/graphql) if tower.local does not resolve inside the container. The UI is bilingual (German/English): ORBIT_LANGUAGE sets the default for visitors, and the DE/EN button in the header switches live.
+No authentication: LAN or VPN only, do not expose it to the internet. Set HOST_URL to the IP of this server (e.g. http://192.168.1.10/graphql) if host.local does not resolve inside the container. The UI is bilingual (German/English): ORBIT_LANGUAGE sets the default for visitors, and the DE/EN button in the header switches live.
 
 Start without any settings in demo mode (ORBIT_MODE=demo) to see the scene first.
   ]]></Overview>
@@ -22,8 +22,8 @@ Start without any settings in demo mode (ORBIT_MODE=demo) to see the scene first
   <Project>https://github.com/d-loibl/homelab-orbit</Project>
   <ReadMe>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/README.md</ReadMe>
   <Category>Tools:System Network:Other</Category>
-  <ExtraSearchTerms>homelab digital twin 3d threejs unraid docker fritzbox topology visualization</ExtraSearchTerms>
-  <Requires>Unraid 6.12+; for live mode an Unraid API key with read access to docker, info and array</Requires>
+  <ExtraSearchTerms>homelab digital twin 3d webgl container topology visualization</ExtraSearchTerms>
+  <Requires>Live mode needs a host GraphQL API (read-only API key with access to containers, system info and array).</Requires>
   <MinVer>6.12.0</MinVer>
   <License>MIT</License>
   <Screenshot>https://raw.githubusercontent.com/d-loibl/homelab-orbit/main/docs/img/hero.png</Screenshot>
@@ -34,16 +34,16 @@ Start without any settings in demo mode (ORBIT_MODE=demo) to see the scene first
 
   <Config Name="UI language" Target="ORBIT_LANGUAGE" Default="en" Mode="" Description="Default language for the web UI: de or en. Visitors can switch live with the DE/EN button (stored per browser)." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Mode" Target="ORBIT_MODE" Default="live" Mode="" Description="live = query the real homelab, demo = synthetic demo lab without credentials." Type="Variable" Display="always" Required="true" Mask="false"/>
-  <Config Name="Unraid API URL" Target="UNRAID_URL" Default="http://tower.local/graphql" Mode="" Description="Unraid GraphQL endpoint. Use http://SERVER-IP/graphql if the hostname does not resolve inside the container." Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="Unraid API key" Target="UNRAID_API_KEY" Default="" Mode="" Description="Read-only API key from Settings -> Management Access -> API Keys (docker, info, array)." Type="Variable" Display="always" Required="false" Mask="true"/>
-  <Config Name="Unraid verify TLS" Target="UNRAID_VERIFY_TLS" Default="true" Mode="" Description="Set to false for self-signed HTTPS." Type="Variable" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Docker stats" Target="DOCKER_STATS_ENABLED" Default="false" Mode="" Description="Per-container CPU/RAM from the Docker Engine. Needs a filtering socket proxy, see Docker host." Type="Variable" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Docker host" Target="DOCKER_HOST" Default="tcp://docker-proxy:2375" Mode="" Description="Address of a filtering Docker socket proxy on the same custom Docker network (setup in the README). Do not mount docker.sock into this container: that is root access to the server, even read-only." Type="Variable" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Router (TR-064) enabled" Target="FRITZBOX_ENABLED" Default="true" Mode="" Description="Collect WAN throughput and LAN devices from a TR-064 capable router." Type="Variable" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Router (TR-064) URL" Target="FRITZBOX_URL" Default="http://fritz.box:49000" Mode="" Description="TR-064 endpoint of the router, e.g. http://fritz.box:49000." Type="Variable" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Router (TR-064) username" Target="FRITZBOX_USERNAME" Default="" Mode="" Description="Only needed for the LAN device list." Type="Variable" Display="advanced" Required="false" Mask="false"/>
-  <Config Name="Router (TR-064) password" Target="FRITZBOX_PASSWORD" Default="" Mode="" Description="Only needed for the LAN device list." Type="Variable" Display="advanced" Required="false" Mask="true"/>
-  <Config Name="Allowed hosts" Target="ORBIT_ALLOWED_HOSTS" Default="" Mode="" Description="Extra host names Orbit answers to, e.g. orbit.example.com,*.fritz.box (comma separated). IPs and local names work without this." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Host API URL" Target="HOST_URL" Default="http://host.local/graphql" Mode="" Description="Host GraphQL endpoint. Use http://SERVER-IP/graphql if the hostname does not resolve inside the container." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Host API key" Target="HOST_API_KEY" Default="" Mode="" Description="Read-only API key from Settings -> Management Access -> API Keys (containers, system info, array)." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="Host verify TLS" Target="HOST_VERIFY_TLS" Default="true" Mode="" Description="Set to false for self-signed HTTPS." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Container stats" Target="DOCKER_STATS_ENABLED" Default="false" Mode="" Description="Per-container CPU/RAM from the container engine. Needs a filtering socket proxy, see Container host." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Container host" Target="DOCKER_HOST" Default="tcp://socket-proxy:2375" Mode="" Description="Address of a filtering container-engine socket proxy on the same custom container network (setup in the README). Do not mount docker.sock into this container: that is root access to the server, even read-only." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Router (TR-064) enabled" Target="ROUTER_ENABLED" Default="true" Mode="" Description="Collect WAN throughput and LAN devices from a TR-064 capable router." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Router (TR-064) URL" Target="ROUTER_URL" Default="http://router.local:49000" Mode="" Description="TR-064 endpoint of the router, e.g. http://router.local:49000." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Router (TR-064) username" Target="ROUTER_USERNAME" Default="" Mode="" Description="Only needed for the LAN device list." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="Router (TR-064) password" Target="ROUTER_PASSWORD" Default="" Mode="" Description="Only needed for the LAN device list." Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Allowed hosts" Target="ORBIT_ALLOWED_HOSTS" Default="" Mode="" Description="Extra host names Orbit answers to, e.g. orbit.example.com,*.router.box (comma separated). IPs and local names work without this." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Config file" Target="CONFIG_FILE" Default="/config/config.yaml" Mode="" Description="Path to config.yaml inside the container. Falls back to the bundled defaults when missing." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="External nodes file" Target="EXTERNAL_NODES_FILE" Default="/config/external-nodes.yaml" Mode="" Description="Path to external-nodes.yaml inside the container. Falls back to the bundled defaults when missing." Type="Variable" Display="advanced" Required="false" Mask="false"/>
   <Config Name="Log level" Target="LOG_LEVEL" Default="INFO" Mode="" Description="Python log level." Type="Variable" Display="advanced" Required="false" Mask="false"/>

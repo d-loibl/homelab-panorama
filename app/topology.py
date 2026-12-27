@@ -1,11 +1,11 @@
-"""Echte Beziehungen zwischen Diensten aus Docker-Metadaten ableiten.
+"""Echte Beziehungen zwischen Diensten aus Container-Metadaten ableiten.
 
-Zwei Quellen, beide aus der Unraid-API lesbar:
+Zwei Quellen, beide aus der Host-API lesbar:
 
 1. `com.docker.compose.depends_on` - eine ausdrueckliche Abhaengigkeit. Das ist
    die harte Aussage: dieser Dienst braucht jenen. Verweist auf Compose-
    *Servicenamen*, nicht auf Containernamen, muss also erst aufgeloest werden.
-2. Gemeinsame benutzerdefinierte Docker-Netzwerke - wer sich ein Netz teilt,
+2. Gemeinsame benutzerdefinierte Container-Netzwerke - wer sich ein Netz teilt,
    kann miteinander reden. Schwaecher als depends_on, aber echt.
 
 `bridge`, `host` und `none` sind ausgenommen: dort landet per Default alles,

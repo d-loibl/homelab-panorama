@@ -7,10 +7,10 @@ import httpx
 import pytest
 
 from app import main
-from app.collectors.dockerstats import DockerStatsCollector
-from app.collectors.fritzbox import FritzBoxClient
-from app.collectors.unraid import UnraidClient
-from app.models import UnraidSnapshot
+from app.collectors.containerstats import ContainerStatsCollector
+from app.collectors.host import HostClient
+from app.collectors.router import RouterClient
+from app.models import HostSnapshot
 from app.redact import public_error, public_url
 from app.scene import build_scene
 
@@ -24,12 +24,12 @@ async def _serve_empty_json(reader, writer):
     writer.close()
 
 
-def _fetch_with_key(key: str) -> UnraidSnapshot:
+def _fetch_with_key(key: str) -> HostSnapshot:
     """Real transport: h11 validates headers, a mock transport would not."""
     async def run():
         server = await asyncio.start_server(_serve_empty_json, "127.0.0.1", 0)
         port = server.sockets[0].getsockname()[1]
-        client = UnraidClient(f"http://127.0.0.1:{port}/graphql", key)
+        client = HostClient(f"http://127.0.0.1:{port}/graphql", key)
         try:
             return await client.fetch()
         finally:
@@ -41,7 +41,7 @@ def _fetch_with_key(key: str) -> UnraidSnapshot:
 
 @pytest.mark.parametrize("key", [f"{KEY}\n", f" {KEY}", f"{KEY}\r\n", f"{KEY} "])
 def test_api_key_is_trimmed(key):
-    client = UnraidClient("http://tower.local/graphql", key)
+    client = HostClient("http://host.local/graphql", key)
     assert client._client.headers["x-api-key"] == KEY
     asyncio.run(client.aclose())
 
@@ -54,21 +54,21 @@ def test_invalid_api_key_never_reaches_clients_or_log(caplog):
     assert KEY not in snap.error and KEY not in state and KEY not in caplog.text
 
 
-def test_docker_and_router_errors_hide_details():
+def test_engine_and_router_errors_hide_details():
     def fail(request):
         raise httpx.ConnectError(f"failed {KEY}")
 
     async def run():
-        docker = DockerStatsCollector("tcp://docker-proxy:2375")
-        docker._client = httpx.AsyncClient(
-            transport=httpx.MockTransport(fail), base_url="http://docker")
-        router = FritzBoxClient("http://router.lan")
+        engine = ContainerStatsCollector("tcp://socket-proxy:2375")
+        engine._client = httpx.AsyncClient(
+            transport=httpx.MockTransport(fail), base_url="http://engine")
+        router = RouterClient("http://router.lan")
         router._client = httpx.AsyncClient(transport=httpx.MockTransport(fail))
-        await docker.ping()
-        errors = [docker.error]
-        await docker.stats()
-        errors += [docker.error, (await router.fetch()).error]
-        await docker.aclose()
+        await engine.ping()
+        errors = [engine.error]
+        await engine.stats()
+        errors += [engine.error, (await router.fetch()).error]
+        await engine.aclose()
         await router.aclose()
         return errors
 
@@ -124,7 +124,7 @@ def test_public_error_keeps_the_useful_category():
 def test_public_url_drops_everything_that_can_carry_a_secret(url, shown):
     assert public_url(url) == shown
     external = [{"name": "box", "healthcheck_url": url}]
-    state = build_scene(UnraidSnapshot(ok=True), external, {}, "live")
+    state = build_scene(HostSnapshot(ok=True), external, {}, "live")
     node = next(n for n in state.nodes if n.kind == "external")
     assert node.status == shown and "secret" not in state.model_dump_json()
 
@@ -144,7 +144,7 @@ def test_router_cannot_redirect_the_device_list(path):
             f"<r><NewX_AVM-DE_HostListPath>{path}</NewX_AVM-DE_HostListPath></r>"))
 
     async def run():
-        client = FritzBoxClient("http://router.lan", password="x")
+        client = RouterClient("http://router.lan", password="x")
         client._client = httpx.AsyncClient(transport=httpx.MockTransport(router))
         snap = await client.fetch()
         await client.aclose()

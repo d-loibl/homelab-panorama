@@ -233,7 +233,7 @@ class I18n {
   }
 
   // vars = Platzhalter, fallback = Rueckfall fuer unbekannte Schluessel (z.B.
-  // Rohwerte wie Docker-States).
+  // Rohwerte wie Container-States).
   t(key, vars, fallback) {
     const s = DICTS[this.lang][key] ?? de[key];
     if (s === undefined) return fallback ?? key;

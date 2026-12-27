@@ -482,7 +482,7 @@ export class UI {
   // lieber weniger Text als ein unleserlicher Haufen.
   updateLabels(graph, camera, layout, hoverId) {
     if (!this.showLabels || !this.state) return;
-    // Solange nirgends Last gemessen wird (kein Docker-Socket erreichbar),
+    // Solange nirgends Last gemessen wird (kein Container-Socket erreichbar),
     // waere die Szene voellig unbeschriftet. Dann beschriften wir stattdessen
     // die Dienste, die ueberhaupt Beziehungen haben - das ist die Struktur,
     // die man dann sehen will.

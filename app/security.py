@@ -15,7 +15,7 @@ IPs, MACs):
   Host-Header auf einer Allowlist stehen.
 
 Standard-Allowlist (ohne `ORBIT_ALLOWED_HOSTS`), bewusst so gewaehlt, dass
-Orbit ohne Konfiguration per IP, lokalem Hostnamen und vom Docker-Healthcheck
+Orbit ohne Konfiguration per IP, lokalem Hostnamen und vom Container-Healthcheck
 erreichbar bleibt:
 
 * IP-Literale (IPv4/IPv6). Rebinding braucht einen *Hostnamen*, den der
@@ -27,7 +27,7 @@ erreichbar bleibt:
   auf seine eigene IP zeigen lassen.
 
 Alles andere - insbesondere eigene Domains hinter einem Reverse Proxy und
-`fritz.box`-Namen (`.box` ist eine echte, oeffentliche TLD) - muss explizit in
+`router.box`-Namen (`.box` ist eine echte, oeffentliche TLD) - muss explizit in
 `ORBIT_ALLOWED_HOSTS` stehen. `X-Forwarded-Host` wird absichtlich ignoriert:
 ohne vorgeschalteten Proxy kann jeder Client ihn frei setzen. Gaengige Proxys
 (Nginx Proxy Manager, Traefik, Caddy) reichen den urspruenglichen `Host` ohnehin

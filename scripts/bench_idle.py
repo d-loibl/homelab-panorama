@@ -4,8 +4,8 @@
     uv run python scripts/bench_idle.py                    # this checkout
     uv run python scripts/bench_idle.py --root ../other    # another checkout
 
-Runs the real app (ORBIT_MODE=live) against local mock servers for Unraid,
-Docker, the router and two external nodes - no real host is contacted. The
+Runs the real app (ORBIT_MODE=live) against local mock servers for the host
+API, the container engine, the router and two external nodes - no real host is contacted. The
 mocks live in their own process, so the CPU time is the app's alone. Reported
 per phase: CPU time of the app process (/proc, Linux only), upstream requests
 per source and WebSocket messages.
@@ -67,7 +67,7 @@ def _hosts_xml(n: int) -> bytes:
 def mock_app(n_containers: int):
     counts: Counter[str] = Counter()
     containers = _containers(n_containers)
-    unraid = json.dumps({"data": {
+    host_data = json.dumps({"data": {
         "docker": {"containers": containers},
         "vms": {"domain": [{"uuid": "vm1", "name": "vm1", "state": "RUNNING"}]},
         "array": {"state": "STARTED", "disks": [{"name": f"disk{i}", "status": "DISK_OK"}
@@ -76,7 +76,7 @@ def mock_app(n_containers: int):
         "metrics": {"cpu": {"percentTotal": 12.5},
                     "memory": {"total": 1 << 35, "used": 1 << 34, "percentTotal": 50}},
     }}).encode()
-    docker_list = json.dumps([{"Id": c["id"], "Names": c["names"], "Labels": c["labels"]}
+    container_list = json.dumps([{"Id": c["id"], "Names": c["names"], "Labels": c["labels"]}
                               for c in containers]).encode()
     hosts = _hosts_xml(100)
 
@@ -120,16 +120,16 @@ def mock_app(n_containers: int):
         if path == "/_counts":
             out = json.dumps(counts).encode()
         elif path == "/graphql":
-            counts["unraid"] += 1
-            if b"__schema" in body:  # Unraid 7.x: introspection is disabled
+            counts["host"] += 1
+            if b"__schema" in body:  # introspection disabled on some releases
                 status, out = 400, b'{"errors":[{"message":"introspection is not allowed"}]}'
             else:
-                out = unraid
+                out = host_data
         elif path == "/containers/json":
-            counts["docker_list"] += 1
-            out = docker_list
+            counts["container_list"] += 1
+            out = container_list
         elif path.endswith("/stats"):
-            counts["docker_stats"] += 1
+            counts["container_stats"] += 1
             out = stats()
         elif path == "/hosts.xml" or path == "/upnp/control/hosts":
             counts["router_devices"] += 1
@@ -235,9 +235,9 @@ def main() -> None:
             {"name": f"box{i}", "healthcheck_url": f"{mock}/external/{i}"} for i in range(2)]}))
         env = os.environ | {
             "ORBIT_MODE": "live", "ORBIT_HOST": "127.0.0.1", "ORBIT_PORT": str(port),
-            "UNRAID_URL": f"{mock}/graphql", "UNRAID_API_KEY": "bench",
+            "HOST_URL": f"{mock}/graphql", "HOST_API_KEY": "bench",
             "DOCKER_STATS_ENABLED": "true", "DOCKER_HOST": f"tcp://127.0.0.1:{mock_port}",
-            "FRITZBOX_ENABLED": "true", "FRITZBOX_URL": mock, "FRITZBOX_PASSWORD": "bench",
+            "ROUTER_ENABLED": "true", "ROUTER_URL": mock, "ROUTER_PASSWORD": "bench",
             "CONFIG_FILE": str(args.root.resolve() / "config.yaml"),
             "EXTERNAL_NODES_FILE": str(nodes), "LOG_LEVEL": "WARNING",
         }

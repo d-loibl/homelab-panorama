@@ -1,12 +1,12 @@
 # Homelab Orbit
 
 **A walkable 3D digital twin of your homelab** – from the internet uplink through
-the router down to every single Docker container on your Unraid server. Nodes
-glow with load, traffic flows as particles, busy services pulse.
+the router down to every single container on your host. Nodes glow with load,
+traffic flows as particles, busy services pulse.
 
 ![Homelab Orbit – full scene](docs/img/hero.png)
 
-One container, no build step: FastAPI serves the Three.js frontend directly and
+One container, no build step: FastAPI serves the WebGL frontend directly and
 pushes live state over a WebSocket.
 
 > [!NOTE]
@@ -16,11 +16,11 @@ pushes live state over a WebSocket.
 
 ## Features
 
-- **Live topology** – Unraid host, containers and VMs from the Unraid GraphQL API,
+- **Live topology** – host, containers and VMs from the host GraphQL API,
   router + LAN devices from a TR-064 capable router, external boxes via HTTP health checks
-- **Real load** – per-container CPU/RAM straight from the Docker Engine
-  (the Unraid API has no per-container metrics)
-- **Service edges** – derived from shared Docker networks, rendered as particle flows
+- **Real load** – per-container CPU/RAM straight from the container engine
+  (the host API has no per-container metrics)
+- **Service edges** – derived from shared container networks, rendered as particle flows
 - **Auto grouping** – containers are grouped (Security, Monitoring, Media, AI …)
   by name/image patterns in `config.yaml`, no per-container setup
 - **Walk mode** – fly through your lab with WASD (`F`)
@@ -40,7 +40,7 @@ docker compose up --build
 # -> http://localhost:8800
 ```
 
-Without Docker:
+Without containers:
 
 ```bash
 uv run python -m app   # ORBIT_MODE=demo is the default; ORBIT_HOST/ORBIT_PORT apply
@@ -49,49 +49,49 @@ uv run python -m app   # ORBIT_MODE=demo is the default; ORBIT_HOST/ORBIT_PORT a
 Prebuilt image (amd64 + arm64): `ghcr.io/d-loibl/homelab-orbit:latest`
 – built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on
 every push to `main` and every `v*` tag. Use it instead of `build: .` in the
-compose files or the Portainer stack. GitHub releases carry release notes only
+compose files or the stack file. GitHub releases carry release notes only
 (no binary assets); GitHub attaches the source archives automatically.
 
-## Unraid Community Applications
+## Community Applications
 
 The Community Applications metadata lives in [`ca_profile.xml`](ca_profile.xml)
 and [`templates/homelab-orbit.xml`](templates/homelab-orbit.xml); the
 submission checklist and the support-thread draft are in
-[`docs/unraid-ca.md`](docs/unraid-ca.md).
+[`docs/community-apps.md`](docs/community-apps.md).
 
-The template does not mount the Docker socket, so per-container CPU/RAM is off.
-To get it, use the Portainer stack or `docker-compose.live.yml`, which ship the
-filtering socket proxy. With the template, run the `docker-proxy` service from
-one of these files yourself: name that container `docker-proxy` (or adjust
-`DOCKER_HOST`), put both containers on the same custom Docker network (not an
-`internal` one, Orbit still has to reach Unraid and the router), set
-`-allowfrom=` to the name of the Orbit container and turn on
-`DOCKER_STATS_ENABLED`.
+The template does not mount the container-engine socket, so per-container
+CPU/RAM is off. To get it, use the stack file (`deploy/stack.yml`) or
+`docker-compose.live.yml`, which ship the filtering socket proxy. With the
+template, run the `socket-proxy` service from one of these files yourself:
+name that container `socket-proxy` (or adjust `DOCKER_HOST`), put both
+containers on the same custom container network (not an `internal` one, Orbit
+still has to reach the host and the router), set `-allowfrom=` to the name of
+the Orbit container and turn on `DOCKER_STATS_ENABLED`.
 
-## Live mode on Unraid
+## Live mode on a host
 
-1. Create an API key in the Unraid web UI: *Settings → Management Access → API Keys*
-   (read access to `docker`, `info`, `array`).
+1. Create an API key in the host web UI: *Settings → Management Access → API Keys*
+   (read access to containers, system info and array).
 2. Configure and start:
 
    ```bash
-   cp .env.example .env      # ORBIT_MODE=live, UNRAID_URL, UNRAID_API_KEY ...
+   cp .env.example .env      # ORBIT_MODE=live, HOST_URL, HOST_API_KEY ...
    docker compose -f docker-compose.live.yml up -d --build
    ```
 
-3. Check what your Unraid version actually exposes:
+3. Check what your host version actually exposes:
 
    ```bash
-   uv run scripts/check_unraid.py --schema
+   uv run scripts/check_host.py --schema
    ```
 
-Recent Unraid releases block GraphQL introspection, so Orbit probes the query
+Recent host releases block GraphQL introspection, so Orbit probes the query
 blocks one by one at startup and builds its poll query from whatever your
-version supports. An Unraid update does not break the whole query.
+version supports. A host update does not break the whole query.
 
-Building on a Mac for Unraid? Images are arm64 by default – use
+Building on a Mac for a server? Images are arm64 by default – use
 `docker buildx build --platform linux/amd64` or build on the server.
-A Portainer stack lives in [`deploy/portainer-stack.yml`](deploy/portainer-stack.yml).
+A stack file for compose-capable UIs lives in [`deploy/stack.yml`](deploy/stack.yml).
 
 ## Configuration
 
@@ -100,16 +100,16 @@ Environment (`.env`, see [`.env.example`](.env.example)):
 | Variable | Default | Purpose |
 |---|---|---|
 | `ORBIT_MODE` | `demo` | `demo` = synthetic data, `live` = query real APIs |
-| `UNRAID_URL` | `http://tower.local/graphql` | Unraid GraphQL endpoint |
-| `UNRAID_API_KEY` | – | Unraid API key (read only) |
-| `UNRAID_VERIFY_TLS` | `true` | set `false` for self-signed HTTPS |
-| `DOCKER_STATS_ENABLED` | `true` | per-container CPU/RAM from the Docker Engine |
-| `DOCKER_HOST` | `unix:///var/run/docker.sock` | `tcp://docker-proxy:2375` with the socket proxy |
-| `FRITZBOX_URL` | `http://fritz.box:49000` | TR-064 endpoint |
-| `FRITZBOX_ENABLED` | `true` | WAN throughput works without credentials |
-| `FRITZBOX_USERNAME` / `FRITZBOX_PASSWORD` | – | only needed for the device list |
-| `ORBIT_HOST` / `ORBIT_PORT` | `0.0.0.0` / `8800` | bind address of `python -m app` (the Docker image starts that way); adjust the compose `ports:` mapping when you change the port |
-| `ORBIT_ALLOWED_HOSTS` | – | extra host names Orbit may be reached under, e.g. `orbit.example.com,*.fritz.box` (see [Security](#security)) |
+| `HOST_URL` | `http://host.local/graphql` | host GraphQL endpoint |
+| `HOST_API_KEY` | – | host API key (read only) |
+| `HOST_VERIFY_TLS` | `true` | set `false` for self-signed HTTPS |
+| `DOCKER_STATS_ENABLED` | `true` | per-container CPU/RAM from the container engine |
+| `DOCKER_HOST` | `unix:///var/run/docker.sock` | `tcp://socket-proxy:2375` with the socket proxy |
+| `ROUTER_URL` | `http://router.local:49000` | TR-064 endpoint |
+| `ROUTER_ENABLED` | `true` | WAN throughput works without credentials |
+| `ROUTER_USERNAME` / `ROUTER_PASSWORD` | – | only needed for the device list |
+| `ORBIT_HOST` / `ORBIT_PORT` | `0.0.0.0` / `8800` | bind address of `python -m app` (the container image starts that way); adjust the compose `ports:` mapping when you change the port |
+| `ORBIT_ALLOWED_HOSTS` | – | extra host names Orbit may be reached under, e.g. `orbit.example.com,*.router.box` (see [Security](#security)) |
 | `ORBIT_LANGUAGE` | `de` | default UI language, `de` or `en`; the DE/EN button in the HUD switches live and stores the choice per browser |
 | `CONFIG_FILE` | `/app/config.yaml` | path to `config.yaml`; falls back to the bundled file when missing |
 | `EXTERNAL_NODES_FILE` | `/app/external-nodes.yaml` | path to `external-nodes.yaml`; falls back to the bundled file when missing |
@@ -120,7 +120,7 @@ Files:
 | File | Content |
 |---|---|
 | `config.yaml` | groups + colors, poll intervals, pinned node positions |
-| `external-nodes.yaml` | devices outside Unraid (e.g. a GPU box running Ollama) |
+| `external-nodes.yaml` | devices outside the host (e.g. a GPU box running a model server) |
 
 ### Poll intervals and idle mode
 
@@ -128,10 +128,10 @@ The `poll` block in `config.yaml` (all values in seconds, all keys optional):
 
 | Key | Default | Purpose |
 |---|---|---|
-| `unraid_seconds` | `3` | Unraid GraphQL API |
-| `docker_seconds` | `5` | per-container CPU/RAM/network |
-| `fritzbox_seconds` | `5` | router throughput |
-| `fritzbox_clients_seconds` | `60` | router device list |
+| `host_seconds` | `3` | host GraphQL API |
+| `containers_seconds` | `5` | per-container CPU/RAM/network |
+| `router_seconds` | `5` | router throughput |
+| `router_clients_seconds` | `60` | router device list |
 | `external_seconds` | `15` | health checks of external nodes |
 | `broadcast_seconds` | `2` | push interval to the browsers |
 | `idle_seconds` | `60` | poll interval of every source while no browser is connected, `0` = pause completely |
@@ -175,14 +175,14 @@ For the device list enable *Home Network → Network → Network Settings →
 ```mermaid
 flowchart LR
   subgraph Sources
-    U[Unraid GraphQL API]
-    D[Docker Engine<br/>via socket proxy]
-    F[Router TR-064]
+    H[Host GraphQL API]
+    C[Container Engine<br/>via socket proxy]
+    R[Router TR-064]
     E[External health checks]
   end
-  U & D & F & E --> H[OrbitHub<br/>one poll loop per source]
-  H --> S[SceneState<br/>groups, load, edges]
-  S -->|WebSocket every 2 s| B[Browser<br/>Three.js + bloom]
+  H & C & R & E --> O[OrbitHub<br/>one poll loop per source]
+  O --> S[SceneState<br/>groups, load, edges]
+  S -->|WebSocket every 2 s| B[Browser<br/>WebGL + bloom]
   S -->|/api/state| J[JSON]
 ```
 
@@ -209,14 +209,14 @@ scene is reproducible and the client stays dumb.
   `localhost` and local names (`tower`, `*.local`, `*.lan`, `*.home.arpa`,
   `*.internal`) – a rebinding attack needs a public domain, and those names
   cannot be registered. Behind a reverse proxy with your own domain (or for
-  `*.fritz.box` names) add the name to `ORBIT_ALLOWED_HOSTS`. The proxy has to
+  `*.router.box` names) add the name to `ORBIT_ALLOWED_HOSTS`. The proxy has to
   pass the original `Host` header through (Nginx Proxy Manager, Traefik and
   Caddy do by default); `X-Forwarded-Host` is ignored on purpose, because
   without a proxy any client could set it. Non-browser clients without an
   `Origin` header (curl, websocat) keep working. `ORBIT_ALLOWED_HOSTS=*`
   disables the check.
-- **Docker socket:** access to `/var/run/docker.sock` is effectively root on the
-  host. The live compose file therefore puts
+- **Container-engine socket:** access to `/var/run/docker.sock` is effectively
+  root on the host. The live compose file therefore puts
   [wollomatic/socket-proxy](https://github.com/wollomatic/socket-proxy) in
   front, which filters by method *and* path: only `GET` on `/_ping`,
   `/version`, `/containers/json` and `/containers/<id>/stats` (optionally with
@@ -232,7 +232,7 @@ scene is reproducible and the client stays dumb.
 
 See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
-### Verify the Docker socket proxy
+### Verify the container socket proxy
 
 After `docker compose -f docker-compose.live.yml up -d`:
 
@@ -242,16 +242,16 @@ After `docker compose -f docker-compose.live.yml up -d`:
 docker exec -i homelab-orbit python - < scripts/check_socket_proxy.py
 
 # 2. Any other container is refused outright (403, "forbidden IP"):
-docker run --rm --network "$(basename "$PWD")_docker-proxy" curlimages/curl \
-  -s -o /dev/null -w '%{http_code}\n' http://docker-proxy:2375/containers/json
+docker run --rm --network "$(basename "$PWD")_socket-proxy" curlimages/curl \
+  -s -o /dev/null -w '%{http_code}\n' http://socket-proxy:2375/containers/json
 
 # 3. Orbit still gets its metrics:
-curl -s http://localhost:8800/healthz   # "docker_stats": "<n> Container"
+curl -s http://localhost:8800/healthz   # "container_stats": "<n> Container"
 ```
 
 The proxy runs as uid 0 *without* capabilities so it can open the root-owned
 socket on any host. To run it as `nobody` instead, set
-`DOCKER_PROXY_USER=65534:<gid>` in `.env`, where `<gid>` is the group of the
+`SOCKET_PROXY_USER=65534:<gid>` in `.env`, where `<gid>` is the group of the
 socket (`stat -c %g /var/run/docker.sock`).
 
 ## Development
@@ -267,17 +267,11 @@ uv run python scripts/bench_idle.py   # CPU + upstream requests with/without a c
 ## Roadmap
 
 - English UI (i18n)
-- Real service-to-service edges from DNS query logs (AdGuard Home)
-- More sources: Proxmox, plain Docker hosts, OPNsense
-
-## Trademarks
-
-Homelab Orbit is an independent hobby project. It is not affiliated with,
-endorsed by, or sponsored by Lime Technology (Unraid), AVM (FRITZ!Box),
-Docker, Inc., or the three.js project. Product names and trademarks are used
-only to describe compatibility and remain the property of their respective
-owners.
+- Real service-to-service edges from DNS query logs
+- More sources: virtualization hosts, plain container hosts, firewalls
 
 ## License
 
 [MIT](LICENSE). Bundled third-party code is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Homelab Orbit is an independent hobby project; no third-party trademarks or
+logos are used.
