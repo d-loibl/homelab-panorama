@@ -180,9 +180,12 @@ export class UI {
     this.lastState = state;
     this.byId = new Map(state.nodes.map((n) => [n.id, n]));
     this.groupById = new Map(state.groups.map((g) => [g.id, g]));
-    this.el.mode.textContent = state.mode + (state.source_ok ? '' : ` · ${t('hud.error')}`);
+    const setup = state.source_ok && state.hint ? ` · ${t('hud.setupHint')}` : '';
+    this.el.mode.textContent =
+      state.mode + (state.source_ok ? setup : ` · ${t('hud.error')}`);
     this.el.mode.className = 'badge ' + (state.source_ok ? state.mode : 'error');
-    if (state.source_error) this.el.mode.title = state.source_error;
+    const title = state.source_error || state.hint || '';
+    if (title) this.el.mode.title = title;
 
     const h = state.host;
     const st = this.st;

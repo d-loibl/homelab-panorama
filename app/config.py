@@ -17,9 +17,11 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    panorama_mode: str = "demo"  # live | demo
+    panorama_mode: str = "auto"  # auto | live | demo
 
-    host_url: str = "http://host.local/graphql"
+    # Leer oder "auto" = beim ersten Seitenaufruf aus der Adresse des Browsers
+    # ableiten (app/discovery.py). Explizit gesetzt gewinnt immer.
+    host_url: str = ""
     host_api_key: str = ""
     host_verify_tls: bool = True
 
@@ -28,7 +30,8 @@ class Settings(BaseSettings):
     docker_stats_enabled: bool = True
     docker_host: str = "unix:///var/run/docker.sock"
 
-    router_url: str = "http://router.local:49000"
+    # Leer oder "auto" = .1 im Subnetz des Hosts, per TR-064 geprueft.
+    router_url: str = ""
     router_enabled: bool = True
     # Nur fuer die Geraeteliste noetig; WAN-Durchsatz geht ohne.
     router_username: str = ""
@@ -50,8 +53,33 @@ class Settings(BaseSettings):
     external_nodes_file: Path = ROOT / "external-nodes.yaml"
 
     @property
+    def mode(self) -> str:
+        """Aufgeloester Modus: `live` oder `demo`.
+
+        `auto` (Default) heisst: ohne API-Key gibt es nichts abzufragen, also
+        Demo; mit Key wird live abgefragt. `demo` bleibt auch mit Key Demo.
+        """
+        configured = self.panorama_mode.strip().lower()
+        if configured in ("live", "demo"):
+            return configured
+        return "live" if self.host_api_key.strip() else "demo"
+
+    @property
     def demo(self) -> bool:
-        return self.panorama_mode.lower() == "demo"
+        return self.mode == "demo"
+
+    @property
+    def auto_mode(self) -> bool:
+        """Modus war nicht ausdruecklich gesetzt (dann gehoert ein Hinweis in die UI)."""
+        return self.panorama_mode.strip().lower() not in ("live", "demo")
+
+    @property
+    def detect_host(self) -> bool:
+        return self.host_url.strip().lower() in ("", "auto")
+
+    @property
+    def detect_router(self) -> bool:
+        return self.router_enabled and self.router_url.strip().lower() in ("", "auto")
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:

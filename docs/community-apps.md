@@ -86,9 +86,11 @@ Applications once the CA index refreshes.
 >
 > **Install**
 > Community Applications → search for "Homelab Panorama" (or add the template
-> manually). Create a read-only host API key under *Settings → Management
-> Access → API Keys* (containers, system info, array) and paste it into the
-> template.
+> manually). Install with defaults shows the demo lab right away. For live
+> data, create a read-only host API key under *Settings → Management Access →
+> API Keys* (containers, system info, array) and paste it into the template -
+> the host API and the router are then detected automatically from the
+> address you open the WebUI with.
 >
 > **Important**
 > Panorama has **no login**. Run it on your LAN or behind your VPN / an

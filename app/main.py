@@ -50,6 +50,13 @@ app.add_middleware(HostGuardMiddleware, guard=HostGuard(get_settings().panorama_
 
 
 @app.middleware("http")
+async def learn_host(request, call_next):
+    """Erster Seitenaufruf verraet die Adresse des Servers (app/discovery.py)."""
+    hub.note_host(request.headers.get("host"))
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def cache_headers(request, call_next):
     """Eigene HTML/CSS/JS-Dateien immer per ETag neu validieren lassen.
     Ohne Cache-Control cachen Browser heuristisch und mischen nach einem
@@ -67,6 +74,14 @@ async def cache_headers(request, call_next):
 @app.get("/healthz")
 async def healthz() -> JSONResponse:
     lang = normalize_lang(get_settings().panorama_language)
+    if hub.demo:
+        host_status = t(lang, "health.demo")
+    elif hub.collector is None:
+        host_status = t(lang, "health.detect")
+    elif hub.state.source_ok:
+        host_status = t(lang, "health.ok")
+    else:
+        host_status = t(lang, "health.error", error=hub.state.source_error or "?")
     if not hub.stats_collector:
         container_stats = t(lang, "health.off")
     elif hub.stats_collector.available:
@@ -83,6 +98,10 @@ async def healthz() -> JSONResponse:
         {
             "status": "ok" if hub.state.source_ok else "degraded",
             "mode": hub.state.mode,
+            "configured_mode": get_settings().panorama_mode,
+            "hint": hub.state.hint,
+            "host": host_status,
+            "host_url": hub.host_url,
             "nodes": len(hub.state.nodes),
             "edges": len(hub.state.edges),
             "clients": len(hub.clients),

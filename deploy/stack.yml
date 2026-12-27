@@ -69,11 +69,12 @@ services:
       - /mnt/user/appdata/homelab-panorama/external-nodes.yaml:/app/external-nodes.yaml:ro
     environment:
       PANORAMA_MODE: live
-      HOST_URL: http://<host>/graphql
+      # Leer = Host-API und Router werden selbst erkannt (app/discovery.py).
+      HOST_URL: ""
       HOST_API_KEY: ${HOST_API_KEY:?set in the stack UI}
       DOCKER_STATS_ENABLED: "true"
       DOCKER_HOST: tcp://socket-proxy:2375
-      ROUTER_URL: http://router.local:49000
+      ROUTER_URL: ""
       ROUTER_ENABLED: "true"
       ROUTER_USERNAME: ${ROUTER_USERNAME:-}
       ROUTER_PASSWORD: ${ROUTER_PASSWORD:-}

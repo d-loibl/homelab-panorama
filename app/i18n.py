@@ -47,6 +47,14 @@ _TEXT: dict[str, dict[str, str]] = {
         "de": "noch keine frischen Daten: {names}",
         "en": "no fresh data yet: {names}",
     },
+    "source.detect": {
+        "de": "Host-Adresse wird beim ersten Seitenaufruf erkannt",
+        "en": "host address is detected on the first page view",
+    },
+    "setup.no_key": {
+        "de": "Demo-Modus: HOST_API_KEY eintragen, um das echte Homelab zu sehen",
+        "en": "demo mode: set HOST_API_KEY to see the real homelab",
+    },
     "error.auth": {
         "de": "Zugangsdaten fehlen, sind falsch oder haben zu wenig Rechte",
         "en": "credentials are missing, wrong or lack permissions",
@@ -68,6 +76,11 @@ _TEXT: dict[str, dict[str, str]] = {
         "en": "unexpected response (details in the log)",
     },
     "health.off": {"de": "aus", "en": "off"},
+    "health.demo": {"de": "Demo", "en": "demo"},
+    "health.detect": {
+        "de": "Erkennung ausstehend",
+        "en": "detection pending",
+    },
     "health.ok": {"de": "ok", "en": "ok"},
     "health.containers": {
         "de": "{n} Container",

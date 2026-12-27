@@ -43,7 +43,7 @@ docker compose up --build
 Without containers:
 
 ```bash
-uv run python -m app   # PANORAMA_MODE=demo is the default; PANORAMA_HOST/PANORAMA_PORT apply
+uv run python -m app   # no key set -> demo mode; PANORAMA_HOST/PANORAMA_PORT apply
 ```
 
 Prebuilt image (amd64 + arm64): `ghcr.io/d-loibl/homelab-panorama:latest`
@@ -75,7 +75,7 @@ the Panorama container and turn on `DOCKER_STATS_ENABLED`.
 2. Configure and start:
 
    ```bash
-   cp .env.example .env      # PANORAMA_MODE=live, HOST_URL, HOST_API_KEY ...
+   cp .env.example .env      # nur HOST_API_KEY eintragen - live schaltet sich dann selbst ein
    docker compose -f docker-compose.live.yml up -d --build
    ```
 
@@ -99,13 +99,13 @@ Environment (`.env`, see [`.env.example`](.env.example)):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PANORAMA_MODE` | `demo` | `demo` = synthetic data, `live` = query real APIs |
-| `HOST_URL` | `http://host.local/graphql` | host GraphQL endpoint |
+| `PANORAMA_MODE` | `auto` | `auto` = `live` as soon as `HOST_API_KEY` is set, `demo` without one; `live`/`demo` force the mode |
+| `HOST_URL` | _(auto)_ | host GraphQL endpoint; empty = auto-detect from the address you open the WebUI with (probes 5000/5001, then 80/443) |
 | `HOST_API_KEY` | – | host API key (read only) |
 | `HOST_VERIFY_TLS` | `true` | set `false` for self-signed HTTPS |
 | `DOCKER_STATS_ENABLED` | `true` | per-container CPU/RAM from the container engine |
 | `DOCKER_HOST` | `unix:///var/run/docker.sock` | `tcp://socket-proxy:2375` with the socket proxy |
-| `ROUTER_URL` | `http://router.local:49000` | TR-064 endpoint |
+| `ROUTER_URL` | _(auto)_ | TR-064 endpoint; empty = `.1` in the server's /24, verified via `/tr64desc.xml` (no router found = off) |
 | `ROUTER_ENABLED` | `true` | WAN throughput works without credentials |
 | `ROUTER_USERNAME` / `ROUTER_PASSWORD` | – | only needed for the device list |
 | `PANORAMA_HOST` / `PANORAMA_PORT` | `0.0.0.0` / `8800` | bind address of `python -m app` (the container image starts that way); adjust the compose `ports:` mapping when you change the port |
