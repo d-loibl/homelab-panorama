@@ -6,6 +6,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2] – 2026-12-27
+
+### Changed
+- New app icon (`icon.png`, 512×512): bright hub with four connected nodes on
+  a panoramic arc, replacing the procedural orbit icon. AI-generated with
+  Gemini image generation (NanoGPT `nano-banana-3`); `scripts/make_icon.py`
+  removed.
+
 ## [0.5.1] – 2026-12-27
 
 Security patch release.
