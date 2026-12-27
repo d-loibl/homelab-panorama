@@ -18,6 +18,7 @@ import contextlib
 import logging
 import math
 import random
+import socket
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -29,6 +30,7 @@ from app.collectors.demo import DemoCollector, demo_router, demo_traffic
 from app.collectors.host import HostClient
 from app.collectors.router import RouterClient, RouterSnapshot
 from app.config import get_config, get_external_nodes, get_settings, poll_interval
+from app.discovery import hint_ip, probe_host, probe_router
 from app.i18n import normalize_lang, t
 from app.models import HostSnapshot
 from app.redact import public_error, public_url
@@ -42,25 +44,54 @@ REFRESH_TIMEOUT_SECONDS = 3.0
 # Container-CPU und -Netz sind Differenzen zweier Abrufe. Der erste nach einer
 # Pause mittelt ueber die ganze Pause, deshalb folgt der zweite sofort danach.
 STATS_RESAMPLE_SECONDS = 1.0
+# So lange wird dieselbe Adresse nach einem Fehlschlag nicht erneut probiert.
+DETECT_RETRY_SECONDS = 30.0
 
 SOURCE_LABELS = {"host": "Host", "containers": "Container", "router": "Router"}
+
+
+def _local_ip() -> str | None:
+    """Eigene Adresse Richtung Internet, ohne ein Paket zu senden.
+
+    Nur mit --network=host ist das die LAN-IP des Servers; im Bridge-Netz ist
+    es die Docker-Bruecke und die Probe scheitert schnell - dann kommt die
+    Adresse eben vom ersten Browser-Aufruf.
+    """
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("10.255.255.255", 1))
+        return sock.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        sock.close()
 
 
 class PanoramaHub:
     def __init__(self) -> None:
         self.settings = get_settings()
-        self.demo = self.settings.demo
-        self.collector: Any = (
-            DemoCollector()
-            if self.demo
-            else HostClient(
+        self.mode = self.settings.mode
+        self.demo = self.mode == "demo"
+        lang = normalize_lang(self.settings.panorama_language)
+        # auto-Modus ohne Key: Demo, aber sichtbar als Demo mit Grund.
+        self.hint: str | None = (
+            t(lang, "setup.no_key") if self.demo and self.settings.auto_mode else None
+        )
+        # Im Live-Modus mit AUTO-URL bleibt der Collector leer, bis der erste
+        # Seitenaufruf die Server-Adresse geliefert hat (siehe note_host).
+        self.collector: HostClient | DemoCollector | None = None
+        if self.demo:
+            self.collector = DemoCollector()
+        elif not self.settings.detect_host:
+            self.collector = HostClient(
                 self.settings.host_url,
                 self.settings.host_api_key,
                 self.settings.host_verify_tls,
             )
-        )
+        self.host_url: str | None = None if self.settings.detect_host else self.settings.host_url
         self.snapshot = HostSnapshot(
-            ok=False, error=t(normalize_lang(self.settings.panorama_language), "source.no_fetch")
+            ok=False,
+            error=t(lang, "source.detect" if self.collector is None else "source.no_fetch"),
         )
         self.router: RouterSnapshot | None = None
         self.container_stats: dict[str, ContainerStats] = {}
@@ -70,22 +101,20 @@ class PanoramaHub:
             else ContainerStatsCollector(self.settings.docker_host)
         )
         cfg_router = get_config().get("router") or {}
+        self._router_cfg = cfg_router
         self.router_client: RouterClient | None = (
             None
-            if self.demo or not self.settings.router_enabled
-            else RouterClient(
-                self.settings.router_url,
-                self.settings.router_username,
-                self.settings.router_password,
-                max_clients=int(cfg_router.get("max_clients", 25)),
-                ignore_names=list(cfg_router.get("ignore_names") or []),
-                clients_seconds=poll_interval("router_clients_seconds", 60.0),
-            )
+            if self.demo or not self.settings.router_enabled or self.settings.detect_router
+            else self._make_router(self.settings.router_url)
         )
+        self._detect_task: asyncio.Task | None = None
+        self._detect_ip: str | None = None
+        self._detect_at = 0.0
+        self._router_loop_running = False
         self.traffic: dict[tuple[str, str], float] = {}
         self.external: list[dict[str, Any]] = [dict(n) for n in get_external_nodes()]
         self.state: SceneState = build_scene(
-            self.snapshot, self.external, self.traffic, self.settings.panorama_mode
+            self.snapshot, self.external, self.traffic, self.mode, hint=self.hint
         )
         self.clients: set[Any] = set()
         self._tasks: list[asyncio.Task] = []
@@ -100,12 +129,75 @@ class PanoramaHub:
         self._stale: set[str] = set()     # Quellen ohne Abruf seit dem Wecken
         self._refresh_timer: asyncio.TimerHandle | None = None
 
+    def _make_router(self, url: str) -> RouterClient:
+        cfg_router = self._router_cfg
+        return RouterClient(
+            url,
+            self.settings.router_username,
+            self.settings.router_password,
+            max_clients=int(cfg_router.get("max_clients", 25)),
+            ignore_names=list(cfg_router.get("ignore_names") or []),
+            clients_seconds=poll_interval("router_clients_seconds", 60.0),
+        )
+
+    # -- Adress-Erkennung ----------------------------------------------------
+
+    def note_host(self, host_header: str | None) -> None:
+        """Der Browser-Aufruf nennt die Adresse, unter der der Server laeuft."""
+        if self.demo or self.collector is not None or not self.settings.detect_host:
+            return
+        ip = hint_ip(host_header)
+        if ip:
+            self._start_detection(ip)
+
+    def _start_detection(self, ip: str | None) -> None:
+        if not ip or self.collector is not None or not self.settings.detect_host:
+            return
+        if self._detect_task and not self._detect_task.done():
+            return
+        # Dieselbe Adresse nicht bei jedem Seitenaufruf neu probieren.
+        if ip == self._detect_ip and time.monotonic() - self._detect_at < DETECT_RETRY_SECONDS:
+            return
+        self._detect_ip = ip
+        self._detect_at = time.monotonic()
+        self._detect_task = asyncio.create_task(self._detect(ip), name="detect")
+
+    async def _detect(self, ip: str) -> None:
+        found = await probe_host(ip)
+        if not found:
+            log.info("Keine Host-API unter %s gefunden (5000/5001/443/80 probiert)", ip)
+            return
+        url, verify_tls = found
+        log.info("Host-API erkannt: %s", url)
+        self.host_url = url
+        self.collector = HostClient(url, self.settings.host_api_key, verify_tls)
+        router_url = await probe_router(ip) if self.settings.detect_router else None
+        if router_url:
+            log.info("Router erkannt: %s", router_url)
+            self.router_client = self._make_router(router_url)
+            self._start_router_loop()
+        elif self.settings.detect_router:
+            log.info("Kein TR-064-Router im Subnetz von %s gefunden - Router bleibt aus", ip)
+        self._wake_sources()
+
+    def _start_router_loop(self) -> None:
+        if self.router_client is None or self._router_loop_running:
+            return
+        self._router_loop_running = True
+        self._tasks.append(asyncio.create_task(
+            self._poll_loop("router", self._poll_router, "router_seconds", 5.0), name="router"
+        ))
+
     # -- Lebenszyklus --------------------------------------------------------
 
     async def start(self) -> None:
-        log.info("Hub startet im Modus '%s'", self.settings.panorama_mode)
+        log.info("Hub startet im Modus '%s'", self.mode)
         # Events binden sich an den laufenden Event-Loop, deshalb hier neu.
         self._wake, self._fresh = asyncio.Event(), asyncio.Event()
+        # Mit --network=host verraet die eigene Adresse den Server schon jetzt;
+        # im Bridge-Netz kommt sie mit dem ersten Browser-Aufruf.
+        if self.collector is None:
+            self._start_detection(_local_ip())
         self._wake_sources()
         loops = {
             "host": self._poll_loop("host", self._poll_host, "host_seconds", 3.0),
@@ -116,9 +208,15 @@ class PanoramaHub:
             loops["containers"] = self._stats_loop()
         if self.demo or self.router_client:
             loops["router"] = self._poll_loop("router", self._poll_router, "router_seconds", 5.0)
+            self._router_loop_running = True
         self._tasks = [asyncio.create_task(loop, name=name) for name, loop in loops.items()]
 
     async def stop(self) -> None:
+        if self._detect_task:
+            self._detect_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._detect_task
+            self._detect_task = None
         if self._refresh_timer:
             self._refresh_timer.cancel()
         self._fresh.set()  # wartende Clients nicht haengen lassen
@@ -220,6 +318,8 @@ class PanoramaHub:
                 await asyncio.wait_for(wake.wait(), delay)
 
     async def _poll_host(self) -> None:
+        if self.collector is None:
+            return  # Adresse noch unbekannt - wartet auf den ersten Seitenaufruf
         self.snapshot = await self.collector.fetch()
         if self.demo:
             self.traffic = demo_traffic(self.snapshot)
@@ -270,6 +370,8 @@ class PanoramaHub:
         if self.demo:
             self.router = demo_router()
             return
+        if self.router_client is None:
+            return
         self.router = await self.router_client.fetch()
 
     async def _broadcast_loop(self) -> None:
@@ -302,7 +404,7 @@ class PanoramaHub:
         )
         self.state = build_scene(
             self.snapshot, self.external, self.traffic,
-            self.settings.panorama_mode, self.router, links,
+            self.mode, self.router, links, hint=self.hint,
         )
         # Nach dem Wecken keine Antwort: der Stand ist aus der Pause und darf
         # nicht als live durchgehen.

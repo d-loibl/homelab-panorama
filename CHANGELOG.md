@@ -6,6 +6,27 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.3] – 2026-12-27
+
+### Added
+- One-click setup: `PANORAMA_MODE` defaults to `auto` (live as soon as
+  `HOST_API_KEY` is set, demo otherwise, with a visible "API key missing"
+  hint instead of a broken live view).
+- Host API auto-detection: with `HOST_URL` empty the address is taken from the
+  first browser request's `Host` header (the WebUI link contains the server
+  IP); ports 5000/5001 (Unraid 7) and 80/443 are probed for the GraphQL
+  endpoint (`app/discovery.py`). `--network=host` setups are detected at
+  startup via the local address.
+- Router auto-detection: with `ROUTER_URL` empty the `.1` of the server's /24
+  is probed for the TR-064 descriptor on port 49000; no router found simply
+  leaves it off instead of showing an error.
+
+### Changed
+- Community Apps template defaults: `PANORAMA_MODE=auto`, `HOST_URL`,
+  `ROUTER_URL` empty; `.env.example` and `deploy/stack.yml` no longer point at
+  `host.local`/`router.local` (unresolvable inside a bridge container).
+- `healthz` reports `configured_mode`, `hint`, `host` and `host_url`.
+
 ## [0.5.2] – 2026-12-27
 
 ### Changed

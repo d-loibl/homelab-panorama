@@ -70,6 +70,8 @@ class SceneState(BaseModel):
     lang: str = "de"
     source_ok: bool = True
     source_error: str | None = None
+    # Hinweis fuer die UI, z.B. "Demo, weil kein API-Key gesetzt ist".
+    hint: str | None = None
     host: HostInfo = Field(default_factory=HostInfo)
     groups: list[SceneGroup] = Field(default_factory=list)
     nodes: list[SceneNode] = Field(default_factory=list)
@@ -137,6 +139,7 @@ def build_scene(
     router: RouterSnapshot | None = None,
     links: list[Link] | None = None,
     lang: str | None = None,
+    hint: str | None = None,
 ) -> SceneState:
     lang = normalize_lang(lang or get_settings().panorama_language)
     cfg = get_config()
@@ -340,6 +343,7 @@ def build_scene(
         lang=lang,
         source_ok=snapshot.ok,
         source_error=snapshot.error,
+        hint=hint,
         host=snapshot.host,
         groups=scene_groups,
         nodes=nodes,
