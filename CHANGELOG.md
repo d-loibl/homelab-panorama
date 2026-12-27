@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- Vendored three.js `generateUUID()` now uses `crypto.getRandomValues()` instead
+  of `Math.random()` (resolves CodeQL `js/insecure-randomness`, alert #1 on
+  `three.core.js`). `THIRD_PARTY.md` documents the local patch.
+
 ## [0.5.0] – 2026-12-27
 
 Rename release: Homelab Orbit is now Homelab Panorama.

@@ -6,6 +6,11 @@
 |---|---|---|---|
 | [three.js](https://github.com/mrdoob/three.js) (core + addons: OrbitControls, PointerLockControls, EffectComposer, UnrealBloomPass, shaders) | r185 (npm `0.185.1`, see `VERSION`) | MIT, © 2010-2026 three.js authors – full text in [`frontend/vendor/three/LICENSE`](frontend/vendor/three/LICENSE) | `frontend/vendor/three/` |
 
+Local patch on vendored three.js (r185): `generateUUID()` in `three.core.js` uses
+`crypto.getRandomValues()` instead of `Math.random()` so CodeQL
+`js/insecure-randomness` stays clean during object-ID generation. Re-apply when
+upgrading three.js.
+
 No external fonts, icons, 3D models or textures are used. The CSS font stacks
 (`Inter`, `JetBrains Mono`) fall back to fonts installed on the viewer's system;
 nothing is bundled or downloaded. The UI icons are inline SVG paths written in
